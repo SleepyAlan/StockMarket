@@ -32,7 +32,7 @@ public sealed class StockCatalogRepository : IStockCatalogRepository
         return await _db.StockListings
             .AsNoTracking()
             .Where(x => x.Exchange == stock.Exchange && x.Symbol == stock.Symbol)
-            .Select(x => x.StockListingId)
+            .Select(x => (Guid?)x.StockListingId)
             .SingleOrDefaultAsync(cancellationToken);
     }
 }
