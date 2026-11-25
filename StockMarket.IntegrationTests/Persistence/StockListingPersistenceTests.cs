@@ -29,6 +29,7 @@ public class StockListingPersistenceTests :
 
     public Task DisposeAsync() => Task.CompletedTask;
 
+    #region Database Constraint Tests
 
     [Fact]
     public async Task StockListing_WhenSymbolAndExchangeDuplicate_ThrowsDbUpdateException()
@@ -63,6 +64,10 @@ public class StockListingPersistenceTests :
         await Assert.ThrowsAsync<DbUpdateException>(
             () => db.SaveChangesAsync());
     }
+
+    #endregion
+
+    #region Repository Add Operations Tests
 
     [Fact]
     public async Task AddCompanyAsync_WhenValidCompany_Persists()
@@ -124,6 +129,10 @@ public class StockListingPersistenceTests :
             Assert.True(persistedListing.IsActive);
         }
     }
+
+    #endregion
+
+    #region Repository Query Tests
 
     [Fact]
     public async Task GetListingIdAsync_WhenStockExists_ReturnsCorrectId()
@@ -248,6 +257,10 @@ public class StockListingPersistenceTests :
         Assert.Null(result);
     }
 
+    #endregion
+
+    #region Aggregate Persistence Tests
+
     [Fact]
     public async Task StockListing_ChangeSymbol_PersistedAcrossContexts()
     {
@@ -368,5 +381,7 @@ public class StockListingPersistenceTests :
             Assert.True(reloadedListing.IsActive);
         }
     }
+
+    #endregion
 
 }

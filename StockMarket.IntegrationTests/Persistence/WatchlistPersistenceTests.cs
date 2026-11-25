@@ -30,6 +30,8 @@ public sealed class WatchlistPersistenceTests :
 
     public Task DisposeAsync() => Task.CompletedTask;
 
+    #region Repository GetWatchlistByIdAsync Tests
+
     [Fact]
     public async Task GetWatchlistByIdAsync_WhenWatchlistExists_LoadsItems()
     {
@@ -88,66 +90,6 @@ public sealed class WatchlistPersistenceTests :
         }
     }
 
-
-    [Fact]
-    public async Task RemoveStock_WhenSaved_DeletesWatchlistItem()
-    {
-        // Arrange
-        Guid userId = Guid.CreateVersion7();
-
-        var company = new Company("Apple Inc.", "US");
-
-        var listing = new StockListing(
-            company.CompanyId,
-            new TickerSymbol("AAPL"),
-            new ExchangeCode("XNAS"),
-            new CurrencyCode("USD"));
-
-        var watchlist = new Watchlist(userId, "Tech Stocks");
-
-        watchlist.AddStock(listing.StockListingId);
-
-        await using (var db = _fixture.CreateDbContext())
-        {
-            db.Users.Add(new ApplicationUser
-            {
-                Id = userId,
-                UserName = $"user-{userId:N}",
-                NormalizedUserName = $"USER-{userId:N}".ToUpperInvariant()
-            });
-
-            db.Companies.Add(company);
-            db.StockListings.Add(listing);
-            db.Watchlists.Add(watchlist);
-
-            await db.SaveChangesAsync();
-        }
-
-        // Act
-        await using (var db = _fixture.CreateDbContext())
-        {
-            var repository = new WatchlistRepository(db);
-
-            var actual = await repository
-                .GetWatchlistByIdAsync(watchlist.WatchlistId);
-
-            Assert.NotNull(actual);
-
-            actual.RemoveStock(listing.StockListingId);
-
-            await db.SaveChangesAsync();
-        }
-
-        // Assert: verify using another fresh DbContext.
-        await using (var db = _fixture.CreateDbContext())
-        {
-            int itemCount = await db.WatchlistItems
-                .CountAsync(x => x.WatchlistId == watchlist.WatchlistId);
-
-            Assert.Equal(0, itemCount);
-        }
-    }
-
     [Fact]
     public async Task GetWatchlistByIdAsync_WhenWatchlistDoesNotExist_ReturnsNull()
     {
@@ -164,6 +106,10 @@ public sealed class WatchlistPersistenceTests :
             Assert.Null(actual);
         }
     }
+
+    #endregion
+
+    #region Repository WatchlistExistsByNameAsync Tests
 
     [Fact]
     public async Task WatchlistExistsByNameAsync_WhenWatchlistExists_ReturnsTrue()
@@ -281,6 +227,10 @@ public sealed class WatchlistPersistenceTests :
         }
     }
 
+    #endregion
+
+    #region Repository AddAsync Tests
+
     [Fact]
     public async Task AddAsync_WhenMultipleWatchlistsForSameUser_PersistsAll()
     {
@@ -381,6 +331,69 @@ public sealed class WatchlistPersistenceTests :
         }
     }
 
+    #endregion
+
+    #region Aggregate RemoveStock Tests
+
+    [Fact]
+    public async Task RemoveStock_WhenSaved_DeletesWatchlistItem()
+    {
+        // Arrange
+        Guid userId = Guid.CreateVersion7();
+
+        var company = new Company("Apple Inc.", "US");
+
+        var listing = new StockListing(
+            company.CompanyId,
+            new TickerSymbol("AAPL"),
+            new ExchangeCode("XNAS"),
+            new CurrencyCode("USD"));
+
+        var watchlist = new Watchlist(userId, "Tech Stocks");
+
+        watchlist.AddStock(listing.StockListingId);
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Users.Add(new ApplicationUser
+            {
+                Id = userId,
+                UserName = $"user-{userId:N}",
+                NormalizedUserName = $"USER-{userId:N}".ToUpperInvariant()
+            });
+
+            db.Companies.Add(company);
+            db.StockListings.Add(listing);
+            db.Watchlists.Add(watchlist);
+
+            await db.SaveChangesAsync();
+        }
+
+        // Act
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var repository = new WatchlistRepository(db);
+
+            var actual = await repository
+                .GetWatchlistByIdAsync(watchlist.WatchlistId);
+
+            Assert.NotNull(actual);
+
+            actual.RemoveStock(listing.StockListingId);
+
+            await db.SaveChangesAsync();
+        }
+
+        // Assert: verify using another fresh DbContext.
+        await using (var db = _fixture.CreateDbContext())
+        {
+            int itemCount = await db.WatchlistItems
+                .CountAsync(x => x.WatchlistId == watchlist.WatchlistId);
+
+            Assert.Equal(0, itemCount);
+        }
+    }
+
     [Fact]
     public async Task RemoveStock_WhenStockNotExists_ThrowsInvalidOperationException()
     {
@@ -413,6 +426,10 @@ public sealed class WatchlistPersistenceTests :
                 () => actual.RemoveStock(nonExistentStockId));
         }
     }
+
+    #endregion
+
+    #region Aggregate Rename Tests
 
     [Fact]
     public async Task Rename_WhenValidName_UpdatesAndPersists()
@@ -456,6 +473,10 @@ public sealed class WatchlistPersistenceTests :
             Assert.Equal(newName, actual.Name);
         }
     }
+
+    #endregion
+
+    #region Aggregate AddStock Tests
 
     [Fact]
     public async Task AddStock_WhenDuplicateStock_ThrowsInvalidOperationException()
@@ -503,6 +524,10 @@ public sealed class WatchlistPersistenceTests :
                 () => actual.AddStock(listing.StockListingId));
         }
     }
+
+    #endregion
+
+    #region Comprehensive Integration Tests
 
     [Fact]
     public async Task GetWatchlistByIdAsync_PreservesAllAggregateInvariants_AfterModifications()
@@ -577,5 +602,7 @@ public sealed class WatchlistPersistenceTests :
                 () => actual.AddStock(listing1.StockListingId));
         }
     }
+
+    #endregion
 
 }
