@@ -8,13 +8,13 @@ using StockMarket.IntegrationTests.Fixtures;
 
 namespace StockMarket.IntegrationTests.Persistence;
 
-public sealed class WatchlistRepositoryTests :
+public sealed class WatchlistPersistenceTests :
     IClassFixture<SqlServerFixture>,
     IAsyncLifetime
 {
     private readonly SqlServerFixture _fixture;
 
-    public WatchlistRepositoryTests(SqlServerFixture fixture)
+    public WatchlistPersistenceTests(SqlServerFixture fixture)
     {
         _fixture = fixture;
     }
