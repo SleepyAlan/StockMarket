@@ -1,0 +1,29 @@
+﻿@using StockMarket.Web.Extensions
+@using StockMarket.Web.Models.Alerts
+
+@functions {
+  // Message text is HTML-encoded by Razor. The icon markup is static, never user input.
+  static (string Context, string Role, string Label, string Icon) Describe(AlertLevel level) => level switch
+  {
+    AlertLevel.Success => ("success", "status", "Success",
+        "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 12.5l2.7 2.7L16 9.5\"/>"),
+    AlertLevel.Warning => ("warning", "alert", "Warning",
+        "<path d=\"M12 3.5 2.8 19.5h18.4z\"/><path d=\"M12 10v4.5M12 17h.01\"/>"),
+    AlertLevel.Danger => ("danger", "alert", "Error",
+        "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7.5v5.5M12 16.5h.01\"/>"),
+    _ => ("info", "status", "Note",
+        "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v5M12 8h.01\"/>")
+  };
+}
+@foreach (var alert in TempData.TakeAlerts())
+{
+  var (context, role, label, icon) = Describe(alert.Level);
+  <div class="alert alert-@context alert-dismissible fade show d-flex align-items-center gap-2" role="@role">
+    <svg class="flex-shrink-0" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      @Html.Raw(icon)
+    </svg>
+    <div><span class="visually-hidden">@label: </span>@alert.Text</div>
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+  </div>
+}
