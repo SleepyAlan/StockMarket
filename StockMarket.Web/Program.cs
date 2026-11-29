@@ -9,7 +9,9 @@ using StockMarket.Web;
 using StockMarket.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
-if (builder.Environment.IsDevelopment() || builder.Environment.EnvironmentName == "Testing")
+var isTesting = builder.Environment.IsEnvironment("Testing");
+
+if (!isTesting)
 {
     Log.Logger = new LoggerConfiguration()
         .WriteTo.Console()
@@ -46,15 +48,17 @@ try
 
     app.UseSerilogRequestLogging();
 
-    if (app.Environment.IsDevelopment() || builder.Environment.EnvironmentName == "Testing")
+    if (app.Environment.IsDevelopment() || isTesting)
     {
         app.UseDeveloperExceptionPage();
     }
     else
     {
-        app.UseExceptionHandler("/Home/Error");
+        app.UseExceptionHandler("/error");
         app.UseHsts();
     }
+
+    app.UseStatusCodePagesWithReExecute("/error/{0}");
 
     app.UseHttpsRedirection();
     app.UseRouting();
@@ -72,7 +76,7 @@ try
 
     app.Run();
 }
-catch (Exception ex)
+catch (Exception ex) when (ex is not HostAbortedException)
 {
     Log.Fatal(ex, "Host terminated unexpectedly");
 }
