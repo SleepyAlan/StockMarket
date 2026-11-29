@@ -12,17 +12,5 @@ namespace StockMarket.Web.Controllers
         {
             return View();
         }
-
-        [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-        public IActionResult Error()
-        {
-            // TODO: Error page is still default ASP.NET Core error page.
-            // Need to refactor to use our own error page and error view model.
-            TempData.AddAlert(AlertLevel.Info, "This is a warning alert that will survive a redirect.");
-            TempData.AddAlert(AlertLevel.Success, "This is a warning alert that will survive a redirect.");
-            TempData.AddAlert(AlertLevel.Danger, "This is a warning alert that will survive a redirect.");
-            TempData.AddAlert(AlertLevel.Warning, "This is a warning alert that will survive a redirect.");
-            return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
-        }
     }
 }
