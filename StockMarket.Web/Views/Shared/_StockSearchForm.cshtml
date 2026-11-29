@@ -1,0 +1,45 @@
+﻿@model StockSearchFormModel
+@* Shared by the navbar, the Home hero and the search page. Writes name="q" itself (no asp-for) because each host page has a different model. *@
+
+@if (Model.Variant == StockSearchFormVariant.Navbar)
+{
+  <form class="d-flex" role="search" method="get" asp-controller="Stocks" asp-action="Index">
+    <label class="visually-hidden" for="@Model.InputId">Search stocks</label>
+    <input class="form-control"
+           type="search" 
+           id="@Model.InputId"
+           name="@StockSearchFormModel.QueryParameter"
+           maxlength="@StockSearchFormModel.MaxLength"
+           placeholder="Search stocks"
+           autocomplete="off" 
+           spellcheck="false"
+           autocapitalize="off" />
+  </form>
+}
+else
+{
+  var isPage = Model.Variant == StockSearchFormVariant.Page;
+  <form role="search" method="get" asp-controller="Stocks" asp-action="Index">
+    <label class="@(isPage ? "form-label fw-semibold" : "visually-hidden")" for="@Model.InputId">Ticker or company name</label>
+    <div class="input-group input-group-lg @(Model.HasError ? "has-validation" : null)">
+      <input class="form-control @(Model.HasError ? "is-invalid" : null)"
+             type="search"
+             id="@Model.InputId"
+             name="@StockSearchFormModel.QueryParameter"
+             value="@Model.Value"
+             maxlength="@StockSearchFormModel.MaxLength"
+             placeholder="e.g. AAPL or Microsoft"
+             autocomplete="off"
+             spellcheck="false"
+             autocapitalize="off"
+             autofocus="@Model.Autofocus"
+             aria-invalid="@(Model.HasError ? "true" : null)"
+             aria-describedby="@(Model.HasError ? Model.ErrorId : null)" />
+      <button class="btn btn-primary" type="submit">Search</button>
+      @if (Model.HasError)
+      {
+        <div class="invalid-feedback" id="@Model.ErrorId">@Model.ErrorMessage</div>
+      }
+    </div>
+  </form>
+}
