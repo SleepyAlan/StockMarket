@@ -6,11 +6,8 @@ public static class DependencyInjection
         this IServiceCollection services,
         IWebHostEnvironment environment)
     {
-        var mvcBuilder = services.AddControllersWithViews();
-        if (environment.IsDevelopment() || environment.EnvironmentName == "Testing")
-        {
-            mvcBuilder.AddRazorRuntimeCompilation();
-        }
+        services.AddControllersWithViews();
+
         return services;
     }
 }
