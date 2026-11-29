@@ -8,8 +8,11 @@
       ("Stocks", "Stocks"),
       ("Watchlists", "Watchlists"),
   };
+
+  // Pages with their own search form set this, so there are never two search boxes on screen.
+  var showSearch = ViewData[ViewDataKeys.HideNavbarSearch] is not true;
 }
-<nav class="navbar navbar-expand-xl bg-body-tertiary border-bottom sticky-top">
+<nav class="navbar navbar-expand-xl bg-body-tertiary border-bottom sticky-top" aria-label="Main">
   <div class="container-fluid">
     <a class="navbar-brand fw-semibold" asp-controller="Home" asp-action="Index">
       <img src="~/favicon.svg" width="28" height="28" alt="" class="me-2">StockMarket
@@ -40,24 +43,25 @@
           {
             <li class="nav-item">
               <a class="nav-link @(IsActive(ctrl) ? "active" : null)"
-                 aria-current="@(IsActive(ctrl) ? "page" : "false")"
+                 aria-current="@(IsActive(ctrl) ? "page" : null)"
                  asp-controller="@ctrl" asp-action="Index">@label</a>
             </li>
           }
         </ul>
 
-        <form class="d-flex" role="search" method="get" asp-controller="Stocks" asp-action="Index">
-          <input class="form-control" type="search" name="searchString"
-                 placeholder="Search stocks" aria-label="Search stocks" />
-        </form>
+        @if (showSearch)
+        {
+          <partial name="_StockSearchForm" model="StockSearchFormModel.ForNavbar()" />
+        }
 
         @if (User.Identity?.IsAuthenticated == true)
         {
           <ul class="navbar-nav">
             <li class="nav-item dropdown">
-              <button type="button" class="nav-link dropdown-toggle"
+              <button type="button" class="nav-link dropdown-toggle d-flex align-items-center"
                       data-bs-toggle="dropdown" aria-expanded="false">
-                @User.Identity.Name
+                @* Identity uses the email as the user name; truncate so a long one can't wrap the bar *@
+                <span class="navbar-user text-truncate" title="@User.Identity.Name">@User.Identity.Name</span>
               </button>
               <ul class="dropdown-menu dropdown-menu-xl-end">
                 <li><a class="dropdown-item" asp-controller="Account" asp-action="Profile">Profile</a></li>
