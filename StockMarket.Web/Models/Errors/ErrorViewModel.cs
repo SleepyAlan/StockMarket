@@ -1,6 +1,4 @@
-﻿using Microsoft.AspNetCore.Mvc;
-
-namespace StockMarket.Web.Models.Errors;
+﻿namespace StockMarket.Web.Models.Errors;
 
 public sealed record ErrorViewModel(int StatusCode, string Title, string Message, string? RequestId)
 {
