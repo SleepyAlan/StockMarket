@@ -23,6 +23,8 @@
     --app-hover-mix: #000;
     --app-gain: #0A6840; /* text-safe on tinted rows */
     --app-loss: #A51F26;
+    --bs-secondary-bg-rgb: 239, 242, 246;
+    --bs-tertiary-bg-rgb: 227, 232, 239;
 }
 
 [data-bs-theme="dark"] {
@@ -48,6 +50,8 @@
     --app-hover-mix: #fff;
     --app-gain: #3DD68C;
     --app-loss: #FF7B7B;
+    --bs-secondary-bg-rgb: 18, 27, 45;
+    --bs-tertiary-bg-rgb: 27, 39, 64;
 }
 
 /* Buttons take their colours from per-class variables, not --bs-primary */
@@ -65,6 +69,19 @@
     --bs-btn-disabled-bg: var(--bs-primary);
     --bs-btn-disabled-border-color: var(--bs-primary);
     --bs-btn-focus-shadow-rgb: var(--bs-primary-rgb);
+}
+
+.btn-outline-secondary {
+    --bs-btn-color: var(--bs-secondary-color);
+    --bs-btn-border-color: var(--bs-secondary-color);
+    --bs-btn-hover-color: var(--bs-body-bg);
+    --bs-btn-hover-bg: var(--bs-secondary-color);
+    --bs-btn-hover-border-color: var(--bs-secondary-color);
+    --bs-btn-active-color: var(--bs-body-bg);
+    --bs-btn-active-bg: var(--bs-secondary-color);
+    --bs-btn-active-border-color: var(--bs-secondary-color);
+    --bs-btn-disabled-color: var(--bs-secondary-color);
+    --bs-btn-disabled-border-color: var(--bs-secondary-color);
 }
 
 /* Tables: Bootstrap's own classes (.table-striped, .table-hover, .table-active = selected row) */

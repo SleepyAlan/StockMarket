@@ -1,11 +1,9 @@
 /*
-    Base site.css file for StockMarket.Web. Overrides Bootstrap 5.3 defaults and adds app-specific styles.
-    Site stylesheet structure
+    App styles on top of Bootstrap 5.3 and theme.css: only what Bootstrap's classes can't express.
       1) Base / Typography
-      2) Form Controls & Validation
-      3) Market Data Utilities
-      4) App Layout
-      5) Navigation & Sidebar Toggle
+      2) Form controls & validation
+      3) Market data utilities
+      4) Layout
 */
 
 /* === Base / Typography === */
@@ -19,7 +17,8 @@ html {
     }
 }
 
-/* === Form Controls & Validation === */
+/* === Form controls & validation === */
+/* Focus ring on keyboard focus only, in the brand colour */
 .btn:focus-visible,
 .btn-link.nav-link:focus-visible,
 .form-control:focus,
@@ -28,6 +27,7 @@ html {
     box-shadow: 0 0 0 0.1rem var(--bs-body-bg), 0 0 0 0.25rem var(--bs-primary);
 }
 
+/* Bootstrap compiles these colours in; they don't follow --bs-primary */
 .form-control:focus,
 .form-select:focus,
 .form-check-input:focus {
@@ -38,17 +38,6 @@ html {
 .form-check-input[type="checkbox"]:indeterminate {
     background-color: var(--bs-primary);
     border-color: var(--bs-primary);
-}
-
-.form-floating > .form-control-plaintext::placeholder,
-.form-floating > .form-control::placeholder {
-    color: var(--bs-secondary-color);
-    text-align: end;
-}
-
-.form-floating > .form-control-plaintext:focus::placeholder,
-.form-floating > .form-control:focus::placeholder {
-    text-align: start;
 }
 
 /* ASP.NET unobtrusive validation uses its own class names, not Bootstrap's .is-invalid */
@@ -70,8 +59,7 @@ html {
     margin-bottom: 0;
 }
 
-/* === Market Data Utilities === */
-/* Market movement and numbers */
+/* === Market data utilities === */
 .gain {
     color: var(--app-gain);
 }
@@ -85,11 +73,18 @@ html {
     font-variant-numeric: tabular-nums;
 }
 
+/* === Layout === */
 main:focus {
-    outline: none;
+    outline: none; /* skip-link target; focus moves here, no ring needed */
 }
 
+/* Bootstrap's utilities can't key off data-bs-theme */
 [data-bs-theme="light"] .theme-icon-sun,
 [data-bs-theme="dark"] .theme-icon-moon {
     display: none;
+}
+
+/* Bootstrap has no max-width scale; keeps a long email from wrapping the navbar */
+.navbar-user {
+    max-width: 14rem;
 }

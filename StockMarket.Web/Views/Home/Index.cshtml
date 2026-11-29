@@ -1,8 +1,15 @@
 ﻿@{
-    ViewData["Title"] = "Home Page";
+  ViewData["Title"] = "Home";
+  ViewData[ViewDataKeys.HideNavbarSearch] = true;
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
-</div>
+<section class="row justify-content-center py-5 my-lg-4" aria-labelledby="home-heading">
+  <div class="col-md-10 col-lg-8 col-xl-6 text-center">
+    <h1 id="home-heading" class="display-6 fw-semibold mb-3">Search US stocks</h1>
+    <p class="lead text-body-secondary mb-4">
+      Find a company by ticker or name, then check its latest quote, profile and price history.
+    </p>
+    <partial name="_StockSearchForm" model="StockSearchFormModel.ForHero()" />
+    <p class="small text-body-secondary mt-3 mb-0">Covers US-listed stocks and ETFs. Quotes may be delayed.</p>
+  </div>
+</section>
