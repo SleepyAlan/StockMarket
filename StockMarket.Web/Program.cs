@@ -1,12 +1,10 @@
 using Microsoft.AspNetCore.Identity;
 using Serilog;
 using StockMarket.Application;
-using StockMarket.Application.Abstractions.Identity;
 using StockMarket.Infrastructure;
 using StockMarket.Infrastructure.Identity;
 using StockMarket.Infrastructure.Persistence;
 using StockMarket.Web;
-using StockMarket.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 var isTesting = builder.Environment.IsEnvironment("Testing");
@@ -41,8 +39,6 @@ try
         .AddIdentity<ApplicationUser, IdentityRole<Guid>>()
         .AddEntityFrameworkStores<ApplicationDbContext>()
         .AddDefaultTokenProviders();
-    builder.Services.AddHttpContextAccessor(); // Current Authenticated user.
-    builder.Services.AddScoped<ICurrentUserService, HttpContextCurrentUserService>();
 
     var app = builder.Build();
 
