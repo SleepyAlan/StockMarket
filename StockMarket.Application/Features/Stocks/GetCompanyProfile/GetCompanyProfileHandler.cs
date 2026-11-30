@@ -1,4 +1,5 @@
 ﻿using StockMarket.Application.Abstractions.StockMarketData;
+using StockMarket.Application.Common.Models.MarketData;
 
 namespace StockMarket.Application.Features.Stocks.GetCompanyProfile;
 

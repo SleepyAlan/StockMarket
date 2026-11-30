@@ -1,7 +1,6 @@
-﻿using StockMarket.Application.Common.Models;
-using StockMarket.Domain.ValueObjects;
+﻿using StockMarket.Domain.ValueObjects;
 
-namespace StockMarket.Application.Features.Stocks.GetHistoricalPrices;
+namespace StockMarket.Application.Common.Models.MarketData;
 
 public sealed record HistoricalPriceSeries(
     StockReference Stock,

@@ -2,7 +2,7 @@
 using Moq;
 using StockMarket.Application.Abstractions.StockMarketData;
 using StockMarket.Application.Common.Exceptions;
-using StockMarket.Application.Features.Stocks.SearchStocks;
+using StockMarket.Application.Common.Models.MarketData;
 using StockMarket.Domain.ValueObjects;
 using StockMarket.Infrastructure.Caching;
 

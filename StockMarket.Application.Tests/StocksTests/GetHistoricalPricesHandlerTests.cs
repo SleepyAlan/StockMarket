@@ -2,6 +2,7 @@ using FluentAssertions;
 using Moq;
 using StockMarket.Application.Abstractions.StockMarketData;
 using StockMarket.Application.Common.Models;
+using StockMarket.Application.Common.Models.MarketData;
 using StockMarket.Application.Features.Stocks.GetHistoricalPrices;
 using StockMarket.Domain.ValueObjects;
 using Xunit;
@@ -140,7 +141,7 @@ public class GetHistoricalPricesHandlerTests
     {
         // Arrange
         _providerMock
-            .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<GetHistoricalPricesQuery>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<HistoricalPriceRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((HistoricalPriceSeries?)null);
 
         var stock = new StockReference(
@@ -187,7 +188,7 @@ public class GetHistoricalPricesHandlerTests
             Bars: unorderedBars);
 
         _providerMock
-            .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<GetHistoricalPricesQuery>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<HistoricalPriceRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(series);
 
         var query = new GetHistoricalPricesQuery(
@@ -233,7 +234,7 @@ public class GetHistoricalPricesHandlerTests
             Bars: sortedBars);
 
         _providerMock
-            .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<GetHistoricalPricesQuery>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<HistoricalPriceRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(series);
 
         var stock2 = new StockReference(
@@ -281,7 +282,7 @@ public class GetHistoricalPricesHandlerTests
             Bars: bars);
 
         _providerMock
-            .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<GetHistoricalPricesQuery>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<HistoricalPriceRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(series);
 
         var query = new GetHistoricalPricesQuery(
@@ -325,7 +326,7 @@ public class GetHistoricalPricesHandlerTests
             Bars: bars);
 
         _providerMock
-            .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<GetHistoricalPricesQuery>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<HistoricalPriceRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(series);
 
         var query = new GetHistoricalPricesQuery(
@@ -355,10 +356,10 @@ public class GetHistoricalPricesHandlerTests
         var localFromTime = new DateTimeOffset(utcNow.AddDays(-30).DateTime, TimeSpan.FromHours(5));
         var localToTime = new DateTimeOffset(utcNow.DateTime, TimeSpan.FromHours(5));
 
-        GetHistoricalPricesQuery? capturedQuery = null;
+        HistoricalPriceRequest? capturedRequest = null;
         _providerMock
-            .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<GetHistoricalPricesQuery>(), It.IsAny<CancellationToken>()))
-            .Callback((GetHistoricalPricesQuery q, CancellationToken _) => capturedQuery = q)
+            .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<HistoricalPriceRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((HistoricalPriceRequest r, CancellationToken _) => capturedRequest = r)
             .ReturnsAsync(new HistoricalPriceSeries(
                 Stock: stock,
                 Currency: new CurrencyCode("USD"),
@@ -378,11 +379,11 @@ public class GetHistoricalPricesHandlerTests
         await _handler.HandleAsync(query);
 
         // Assert
-        capturedQuery.Should().NotBeNull();
-        capturedQuery!.FromUtc.Offset.Should().Be(TimeSpan.Zero);
-        capturedQuery.ToUtc.Offset.Should().Be(TimeSpan.Zero);
-        capturedQuery.FromUtc.Should().Be(localFromTime.ToUniversalTime());
-        capturedQuery.ToUtc.Should().Be(localToTime.ToUniversalTime());
+        capturedRequest.Should().NotBeNull();
+        capturedRequest!.FromUtc.Offset.Should().Be(TimeSpan.Zero);
+        capturedRequest.ToUtc.Offset.Should().Be(TimeSpan.Zero);
+        capturedRequest.FromUtc.Should().Be(localFromTime.ToUniversalTime());
+        capturedRequest.ToUtc.Should().Be(localToTime.ToUniversalTime());
     }
 
     [Fact]
@@ -394,7 +395,7 @@ public class GetHistoricalPricesHandlerTests
             Exchange: new ExchangeCode("XNSD"));
 
         _providerMock
-            .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<GetHistoricalPricesQuery>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<HistoricalPriceRequest>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Provider service unavailable"));
 
         var query = new GetHistoricalPricesQuery(
@@ -431,7 +432,7 @@ public class GetHistoricalPricesHandlerTests
             Bars: [new HistoricalPriceBar(now, 200m, 205m, 198m, 204m, 1500000)]);
 
         _providerMock
-            .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<GetHistoricalPricesQuery>(), cancellationToken))
+            .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<HistoricalPriceRequest>(), cancellationToken))
             .ReturnsAsync(series);
 
         var query = new GetHistoricalPricesQuery(
@@ -446,7 +447,7 @@ public class GetHistoricalPricesHandlerTests
         // Assert
         result.Should().NotBeNull();
         _providerMock.Verify(
-            x => x.GetHistoricalPricesAsync(It.IsAny<GetHistoricalPricesQuery>(), cancellationToken),
+            x => x.GetHistoricalPricesAsync(It.IsAny<HistoricalPriceRequest>(), cancellationToken),
             Times.Once);
     }
 

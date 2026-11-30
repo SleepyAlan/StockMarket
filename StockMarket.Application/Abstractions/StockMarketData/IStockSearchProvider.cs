@@ -1,4 +1,4 @@
-﻿using StockMarket.Application.Features.Stocks.SearchStocks;
+﻿using StockMarket.Application.Common.Models.MarketData;
 
 namespace StockMarket.Application.Abstractions.StockMarketData;
 

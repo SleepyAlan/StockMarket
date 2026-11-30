@@ -1,5 +1,6 @@
 ﻿using StockMarket.Application.Abstractions.Identity;
 using StockMarket.Application.Abstractions.Persistence;
+using StockMarket.Application.Common.Models.Watchlists;
 
 namespace StockMarket.Application.Features.Watchlists.GetWatchlists;
 

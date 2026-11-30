@@ -1,4 +1,4 @@
-﻿namespace StockMarket.Application.Common.Models;
+﻿namespace StockMarket.Application.Common.Models.MarketData;
 
 public enum MarketDataDelay
 {

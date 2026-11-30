@@ -2,6 +2,7 @@ using FluentAssertions;
 using Moq;
 using StockMarket.Application.Abstractions.Identity;
 using StockMarket.Application.Abstractions.Persistence;
+using StockMarket.Application.Common.Models.Watchlists;
 using StockMarket.Application.Features.Watchlists.GetWatchlists;
 using Xunit;
 

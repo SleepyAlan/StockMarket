@@ -1,7 +1,7 @@
 ﻿using Microsoft.Extensions.Caching.Memory;
 using StockMarket.Application.Abstractions.StockMarketData;
 using StockMarket.Application.Common.Models;
-using StockMarket.Application.Features.Stocks.GetStockQuote;
+using StockMarket.Application.Common.Models.MarketData;
 
 namespace StockMarket.Infrastructure.Caching;
 

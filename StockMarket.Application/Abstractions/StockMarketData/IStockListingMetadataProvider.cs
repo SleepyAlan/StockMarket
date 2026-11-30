@@ -1,4 +1,5 @@
 ﻿using StockMarket.Application.Common.Models;
+using StockMarket.Application.Common.Models.MarketData;
 using StockMarket.Domain.ValueObjects;
 
 namespace StockMarket.Application.Abstractions.StockMarketData;

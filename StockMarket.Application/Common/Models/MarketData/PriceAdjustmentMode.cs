@@ -1,4 +1,4 @@
-﻿namespace StockMarket.Application.Features.Stocks.GetHistoricalPrices;
+﻿namespace StockMarket.Application.Common.Models.MarketData;
 
 public enum PriceAdjustmentMode
 {

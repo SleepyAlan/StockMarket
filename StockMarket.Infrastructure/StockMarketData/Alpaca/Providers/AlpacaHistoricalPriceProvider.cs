@@ -1,7 +1,7 @@
 ﻿using Microsoft.Extensions.Logging;
 using StockMarket.Application.Abstractions.Persistence;
 using StockMarket.Application.Abstractions.StockMarketData;
-using StockMarket.Application.Features.Stocks.GetHistoricalPrices;
+using StockMarket.Application.Common.Models.MarketData;
 using StockMarket.Infrastructure.StockMarketData.Alpaca.DTOs;
 
 namespace StockMarket.Infrastructure.StockMarketData.Alpaca.Providers;
@@ -25,27 +25,27 @@ public sealed class AlpacaHistoricalPriceProvider : IHistoricalPriceProvider
     /// </summary>
     /// <remarks>Requests data from the SIP feed, paginates through provider results, and includes only bars
     /// within the requested UTC range.</remarks>
-    /// <param name="query">Specifies the stock, time range, interval, and adjustment settings used to request historical bars.</param>
+    /// <param name="request">Specifies the stock, time range, interval, and adjustment settings used to request historical bars.</param>
     /// <param name="cancellationToken">Propagates notification that the operation should be canceled.</param>
     /// <returns>A task that resolves to a historical price series when data is available; otherwise <see langword="null"/> if
     /// the listing currency cannot be resolved or the data response is unavailable.</returns>
-    /// <exception cref="ArgumentException">Thrown when <c>query.ToUtc</c> is more recent than the minimum allowed SIP delay window.</exception>
-    public async Task<HistoricalPriceSeries?> GetHistoricalPricesAsync(GetHistoricalPricesQuery query, CancellationToken cancellationToken = default)
+    /// <exception cref="ArgumentException">Thrown when <c>request.ToUtc</c> is more recent than the minimum allowed SIP delay window.</exception>
+    public async Task<HistoricalPriceSeries?> GetHistoricalPricesAsync(HistoricalPriceRequest request, CancellationToken cancellationToken = default)
     {
-        var currency = await _currencyReader.GetCurrencyAsync(query.Stock, cancellationToken);
+        var currency = await _currencyReader.GetCurrencyAsync(request.Stock, cancellationToken);
 
         if (currency is null)
         {
-            _logger.LogWarning("Could not find listing currency for stock {StockReference}.", query.Stock);
+            _logger.LogWarning("Could not find listing currency for stock {StockReference}.", request.Stock);
             return null;
         }
 
         var latestAllowedEnd = DateTimeOffset.UtcNow.AddMinutes(-16);
-        if (query.ToUtc > latestAllowedEnd) throw new ArgumentException("Historical SIP data must be at least 15 minutes old.");
+        if (request.ToUtc > latestAllowedEnd) throw new ArgumentException("Historical SIP data must be at least 15 minutes old.");
         
 
-        string timeframe = RetrieveTimeframe(query);
-        string adjustment = RetrieveAdjustment(query);
+        string timeframe = RetrieveTimeframe(request);
+        string adjustment = RetrieveAdjustment(request);
 
         // https://docs.alpaca.markets/us/reference/stockbars
         // Alpaca API may return less if there are more than 1000 bars,
@@ -55,10 +55,10 @@ public sealed class AlpacaHistoricalPriceProvider : IHistoricalPriceProvider
         do
         {
             string relativePath =
-                $"stocks/{Uri.EscapeDataString(query.Stock.Symbol.Value)}/bars" +
+                $"stocks/{Uri.EscapeDataString(request.Stock.Symbol.Value)}/bars" +
                 $"?timeframe={timeframe}" +
-                $"&start={Uri.EscapeDataString(query.FromUtc.ToString("O"))}" +
-                $"&end={Uri.EscapeDataString(query.ToUtc.ToString("O"))}" +
+                $"&start={Uri.EscapeDataString(request.FromUtc.ToString("O"))}" +
+                $"&end={Uri.EscapeDataString(request.ToUtc.ToString("O"))}" +
                 $"&adjustment={adjustment}" +
                 $"&feed=sip" +
                 $"&limit=1000" +
@@ -76,7 +76,7 @@ public sealed class AlpacaHistoricalPriceProvider : IHistoricalPriceProvider
 
             foreach (var bar in response.Bars ?? [])
             {
-                if (bar.Timestamp < query.FromUtc ||bar.Timestamp >= query.ToUtc)
+                if (bar.Timestamp < request.FromUtc ||bar.Timestamp >= request.ToUtc)
                 {
                     continue;
                 }
@@ -95,10 +95,10 @@ public sealed class AlpacaHistoricalPriceProvider : IHistoricalPriceProvider
         } while (!string.IsNullOrEmpty(nextPageToken));
 
         return new HistoricalPriceSeries(
-            Stock: query.Stock,
+            Stock: request.Stock,
             Currency: currency,
-            Interval: query.Interval,
-            Adjustment: query.Adjustment,
+            Interval: request.Interval,
+            Adjustment: request.Adjustment,
             Provider: "Alpaca",
             Feed: MarketDataFeed.Sip,
             Bars: bars);
@@ -107,8 +107,8 @@ public sealed class AlpacaHistoricalPriceProvider : IHistoricalPriceProvider
 
     #region Private Helpers
 
-    private static string RetrieveAdjustment(GetHistoricalPricesQuery query) =>
-        query.Adjustment switch
+    private static string RetrieveAdjustment(HistoricalPriceRequest request) =>
+        request.Adjustment switch
         {
             PriceAdjustmentMode.Raw => "raw",
             PriceAdjustmentMode.SplitAdjusted => "split",
@@ -118,8 +118,8 @@ public sealed class AlpacaHistoricalPriceProvider : IHistoricalPriceProvider
             _ => throw new NotSupportedException("Unsupported price adjustment mode.")
         };
 
-    private static string RetrieveTimeframe(GetHistoricalPricesQuery query) => 
-        query.Interval switch
+    private static string RetrieveTimeframe(HistoricalPriceRequest request) => 
+        request.Interval switch
         {
             HistoricalPriceInterval.OneMinute => "1Min",
             HistoricalPriceInterval.FiveMinutes => "5Min",

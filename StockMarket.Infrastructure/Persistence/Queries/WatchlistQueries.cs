@@ -1,6 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using StockMarket.Application.Abstractions.Persistence;
-using StockMarket.Application.Features.Watchlists.GetWatchlists;
+using StockMarket.Application.Common.Models.Watchlists;
 
 namespace StockMarket.Infrastructure.Persistence.Queries;
 

@@ -1,5 +1,5 @@
 ﻿using StockMarket.Application.Common.Models;
-using StockMarket.Application.Features.Stocks.GetStockQuote;
+using StockMarket.Application.Common.Models.MarketData;
 
 namespace StockMarket.Application.Abstractions.StockMarketData;
 

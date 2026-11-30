@@ -1,6 +1,6 @@
 ﻿using StockMarket.Domain.ValueObjects;
 
-namespace StockMarket.Application.Features.Stocks.SearchStocks;
+namespace StockMarket.Application.Common.Models.MarketData;
 
 /// <summary>A search hit.</summary>
 /// <param name="Exchange">

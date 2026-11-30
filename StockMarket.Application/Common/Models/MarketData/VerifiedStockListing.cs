@@ -1,5 +1,5 @@
 ﻿using StockMarket.Domain.ValueObjects;
-namespace StockMarket.Application.Common.Models;
+namespace StockMarket.Application.Common.Models.MarketData;
 
 /// <summary>
 /// A listing a provider has confirmed exists on a supported exchange, with its trading currency.

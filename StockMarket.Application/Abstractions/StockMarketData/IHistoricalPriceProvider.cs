@@ -1,10 +1,10 @@
-﻿using StockMarket.Application.Features.Stocks.GetHistoricalPrices;
+﻿using StockMarket.Application.Common.Models.MarketData;
 
 namespace StockMarket.Application.Abstractions.StockMarketData;
 
 public interface IHistoricalPriceProvider
 {
     Task<HistoricalPriceSeries?> GetHistoricalPricesAsync(
-        GetHistoricalPricesQuery query,
+        HistoricalPriceRequest request,
         CancellationToken cancellationToken = default);
 }

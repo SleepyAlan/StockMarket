@@ -1,4 +1,5 @@
 ﻿using StockMarket.Application.Abstractions.StockMarketData;
+using StockMarket.Application.Common.Models.MarketData;
 
 namespace StockMarket.Application.Features.Stocks.GetHistoricalPrices;
 
@@ -46,15 +47,16 @@ public sealed class GetHistoricalPricesHandler
             throw new ArgumentException(
                 "The starting date must be before the ending date.");
         }
-        // Normalize the query to ensure that the provider receives UTC timestamps.
-        var normalizedQuery = query with
-        {
-            FromUtc = fromUtc,
-            ToUtc = toUtc
-        };
+        // Providers get their own request type, always with UTC timestamps.
+        var request = new HistoricalPriceRequest(
+            query.Stock,
+            fromUtc,
+            toUtc,
+            query.Interval,
+            query.Adjustment);
 
         var result = await _historicalPriceProvider
-            .GetHistoricalPricesAsync(normalizedQuery, cancellationToken);
+            .GetHistoricalPricesAsync(request, cancellationToken);
 
         if (result is null) return null;
 

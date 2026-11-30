@@ -1,4 +1,4 @@
-﻿using StockMarket.Application.Features.Watchlists.GetWatchlists;
+﻿using StockMarket.Application.Common.Models.Watchlists;
 
 namespace StockMarket.Web.Models.Home;
 

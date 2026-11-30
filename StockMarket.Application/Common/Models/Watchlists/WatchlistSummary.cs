@@ -1,4 +1,4 @@
-﻿namespace StockMarket.Application.Features.Watchlists.GetWatchlists;
+﻿namespace StockMarket.Application.Common.Models.Watchlists;
 
 public sealed record WatchlistSummary(
     Guid Id,

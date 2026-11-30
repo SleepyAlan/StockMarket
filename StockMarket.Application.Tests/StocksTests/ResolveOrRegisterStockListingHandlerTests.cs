@@ -3,7 +3,7 @@ using Moq;
 using StockMarket.Application.Abstractions.Persistence;
 using StockMarket.Application.Abstractions.StockMarketData;
 using StockMarket.Application.Common.Models;
-using StockMarket.Application.Features.Stocks.GetCompanyProfile;
+using StockMarket.Application.Common.Models.MarketData;
 using StockMarket.Application.Features.Stocks.ResolveOrRegisterStockListing;
 using StockMarket.Domain.Entities;
 using StockMarket.Domain.ValueObjects;

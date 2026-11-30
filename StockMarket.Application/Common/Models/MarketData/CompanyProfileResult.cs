@@ -1,6 +1,5 @@
-﻿using StockMarket.Application.Common.Models;
-
-namespace StockMarket.Application.Features.Stocks.GetCompanyProfile;
+﻿
+namespace StockMarket.Application.Common.Models.MarketData;
 
 public sealed record CompanyProfileResult(
     StockReference Stock,

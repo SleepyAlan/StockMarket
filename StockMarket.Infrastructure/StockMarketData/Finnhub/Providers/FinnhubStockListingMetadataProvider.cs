@@ -1,5 +1,6 @@
 ﻿using StockMarket.Application.Abstractions.StockMarketData;
 using StockMarket.Application.Common.Models;
+using StockMarket.Application.Common.Models.MarketData;
 using StockMarket.Domain.ValueObjects;
 
 namespace StockMarket.Infrastructure.StockMarketData.Finnhub.Providers;
