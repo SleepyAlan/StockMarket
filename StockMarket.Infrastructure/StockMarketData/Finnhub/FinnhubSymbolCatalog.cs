@@ -1,7 +1,6 @@
 ﻿using Microsoft.Extensions.Caching.Memory;
 using StockMarket.Application.Common.Exceptions;
 using StockMarket.Application.Common.Models;
-using StockMarket.Application.Features.Stocks.ResolveOrRegisterStockListing;
 using StockMarket.Domain.ValueObjects;
 using StockMarket.Infrastructure.StockMarketData.Finnhub.DTOs;
 using System.Diagnostics.CodeAnalysis;
