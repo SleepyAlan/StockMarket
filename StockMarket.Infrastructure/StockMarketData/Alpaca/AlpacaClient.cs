@@ -1,9 +1,11 @@
-﻿using System.Net.Http.Json;
+﻿using StockMarket.Application.Common.Exceptions;
 
 namespace StockMarket.Infrastructure.StockMarketData.Alpaca;
 
 public sealed class AlpacaClient
 {
+    public const string ProviderName = "Alpaca";
+
     private readonly HttpClient _httpClient;
 
     public AlpacaClient(HttpClient httpClient)
@@ -11,15 +13,9 @@ public sealed class AlpacaClient
         _httpClient = httpClient;
     }
 
-    //TODO: Evaluate if we want to use a common interface for all clients, or keep them separate.
-    //      Unknown requirements for future third party api clients, so keep seperate for now, conjoin later if needed.
-    public async Task<T?> GetAsync<T>(string relativePath, CancellationToken cancellationToken = default)
-    {
-        using var response = await _httpClient
-            .GetAsync(relativePath, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-
-        response.EnsureSuccessStatusCode();
-
-        return await response.Content.ReadFromJsonAsync<T>(cancellationToken);
-    }
+    /// <exception cref="MarketDataUnavailableException">
+    /// Network failure, timeout, non-success status, or a body that couldn't be read.
+    /// </exception>
+    public Task<T?> GetAsync<T>(string relativePath, CancellationToken cancellationToken = default) =>
+        MarketDataHttp.GetJsonAsync<T>(_httpClient, ProviderName, relativePath, cancellationToken);
 }
