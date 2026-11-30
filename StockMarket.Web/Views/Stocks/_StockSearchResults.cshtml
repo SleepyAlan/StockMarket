@@ -1,0 +1,68 @@
+﻿@model StockSearchViewModel
+
+@* Everything under the search box, one block per state. A partial so a later autocomplete can re-render just this part. *@
+@switch (Model.Status)
+{
+  case StockSearchStatus.Landing:
+    <p class="text-body-secondary mb-0">
+      Try
+      <a asp-action="Index" asp-route-q="AAPL">AAPL</a>,
+      <a asp-action="Index" asp-route-q="Microsoft">Microsoft</a> or
+      <a asp-action="Index" asp-route-q="SPY">SPY</a>.
+    </p>
+    break;
+
+  case StockSearchStatus.Unavailable:
+    <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0" role="alert">
+      <span>@Model.UnavailableMessage</span>
+      <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-q="@Model.Query">Try again</a>
+    </div>
+    break;
+
+  case StockSearchStatus.NoResults:
+    <h2 class="h5">No matches for “@Model.Query”</h2>
+    <p class="text-body-secondary mb-0">
+      Nothing listed on @ExchangeNames.SupportedList matches that search.
+      Try the ticker (for example, MSFT) or part of the company name.
+    </p>
+    if (Model.UnsupportedNote is not null)
+    {
+      <p class="small text-body-secondary mt-2 mb-0">@Model.UnsupportedNote</p>
+    }
+    break;
+
+  case StockSearchStatus.Results:
+    <h2 class="h5 mb-3">@Model.ResultsHeading</h2>
+    <div class="list-group">
+      @foreach (var item in Model.Results)
+      {
+        @* The whole row is one link: one tab stop, and Enter opens the listing *@
+        <a class="list-group-item list-group-item-action py-3"
+           asp-action="Details" asp-route-mic="@item.Mic" asp-route-symbol="@item.Symbol">
+          <div class="row align-items-center g-2">
+            <div class="col-3 col-sm-2 fw-semibold text-break">@item.Symbol</div>
+
+            @* overflow-hidden lets this column shrink, so a long name truncates instead of widening the row *@
+            <div class="col overflow-hidden">
+              <div class="text-truncate" title="@item.CompanyName">@item.CompanyName</div>
+              @if (item.SecurityType is not null)
+              {
+                <div class="small text-body-secondary">@item.SecurityType</div>
+              }
+            </div>
+            <div class="col-auto small text-body-secondary">@item.ExchangeName</div>
+
+          </div>
+        </a>
+      }
+    </div>
+    if (Model.UnsupportedNote is not null)
+    {
+      <p class="small text-body-secondary mt-3 mb-0">@Model.UnsupportedNote</p>
+    }
+    break;
+
+  default:
+    @* Invalid: the form above already shows the field error, so there's nothing to list. *@
+    break;
+}

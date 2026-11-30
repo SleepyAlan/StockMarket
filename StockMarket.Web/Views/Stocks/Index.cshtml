@@ -1,0 +1,17 @@
+﻿@model StockSearchViewModel
+@{
+  ViewData["Title"] = string.IsNullOrWhiteSpace(Model.Query) ? "Search stocks" : $"{Model.Query} · Search stocks";
+  ViewData[ViewDataKeys.HideNavbarSearch] = true; // this page has its own search form
+}
+<div class="row justify-content-center">
+  <div class="col-lg-9 col-xl-7">
+    <h1 class="h3 mb-1">Search stocks</h1>
+    <p class="text-body-secondary mb-4">Stocks and ETFs listed on @ExchangeNames.SupportedList.</p>
+
+    <partial name="_StockSearchForm" model="StockSearchFormModel.ForPage(Model.Query, Model.QueryError, autofocus: Model.Status == StockSearchStatus.Landing)" />
+
+    <div class="mt-4">
+      <partial name="_StockSearchResults" model="Model" />
+    </div>
+  </div>
+</div>
