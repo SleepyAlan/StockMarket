@@ -1,4 +1,5 @@
 ﻿using Microsoft.Extensions.Logging.Abstractions;
+using StockMarket.Application.Common.Exceptions;
 using StockMarket.Infrastructure.StockMarketData.Finnhub;
 using StockMarket.Infrastructure.StockMarketData.Finnhub.Providers;
 using StockMarket.Infrastructure.Tests.Helpers;
@@ -66,8 +67,9 @@ public sealed class FinnhubStockSearchProviderTests
 
         Assert.Equal("MSFT", stock.Symbol.Value);
         Assert.Equal("Microsoft Corporation", stock.CompanyName);
+        Assert.Equal("Common Stock", stock.SecurityType);
 
-        // Search alone doesn't verify exchange/currency.
+        // Search alone doesn't verify exchange/currency; SearchStocksHandler does, against the symbol catalogue.
         Assert.Null(stock.Exchange);
         Assert.Null(stock.Currency);
     }
@@ -294,11 +296,11 @@ public sealed class FinnhubStockSearchProviderTests
     #region HTTP Error Responses
 
     [Theory]
-    [InlineData(HttpStatusCode.TooManyRequests)]
-    [InlineData(HttpStatusCode.Unauthorized)]
-    [InlineData(HttpStatusCode.InternalServerError)]
-    public async Task SearchAsync_WhenResponseStatusIsError_ThrowsHttpRequestException(
-        HttpStatusCode statusCode)
+    [InlineData(HttpStatusCode.TooManyRequests, MarketDataFailureReason.RateLimited)]
+    [InlineData(HttpStatusCode.Unauthorized, MarketDataFailureReason.AccessDenied)]
+    [InlineData(HttpStatusCode.InternalServerError, MarketDataFailureReason.Unavailable)]
+    public async Task SearchAsync_WhenResponseStatusIsError_ThrowsMarketDataUnavailableException(
+            HttpStatusCode statusCode, MarketDataFailureReason expectedReason)
     {
         // Arrange
         var handler = new StubHttpMessageHandler(request =>
@@ -314,9 +316,13 @@ public sealed class FinnhubStockSearchProviderTests
         var client = new FinnhubClient(httpClient);
         var sut = new FinnhubStockSearchProvider(client, NullLogger<FinnhubStockSearchProvider>.Instance);
 
-        // Act & Assert
-        await Assert.ThrowsAsync<HttpRequestException>(
+        // Act
+        var ex = await Assert.ThrowsAsync<MarketDataUnavailableException>(
             () => sut.SearchStocksAsync("Microsoft"));
+
+        // Assert
+        Assert.Equal(FinnhubClient.ProviderName, ex.Provider);
+        Assert.Equal(expectedReason, ex.Reason);
     }
 
     #endregion
@@ -353,9 +359,13 @@ public sealed class FinnhubStockSearchProviderTests
         var client = new FinnhubClient(httpClient);
         var sut = new FinnhubStockSearchProvider(client, NullLogger<FinnhubStockSearchProvider>.Instance);
 
-        // Act & Assert
-        await Assert.ThrowsAsync<JsonException>(
+        // Act
+        var ex = await Assert.ThrowsAsync<MarketDataUnavailableException>(
             () => sut.SearchStocksAsync("Microsoft"));
+
+        // Assert
+        Assert.Equal(MarketDataFailureReason.Unavailable, ex.Reason);
+        Assert.IsAssignableFrom<JsonException>(ex.InnerException);
     }
 
     #endregion
