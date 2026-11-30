@@ -1,17 +1,24 @@
 ﻿using StockMarket.Application.Common.Models;
 using StockMarket.Application.Features.Stocks.ResolveOrRegisterStockListing;
+using StockMarket.Domain.ValueObjects;
 
 namespace StockMarket.Application.Abstractions.StockMarketData;
 
+/// <summary>
+/// Read-only access to a provider's catalogue of listed securities. Never writes to the database.
+/// Implementations throw <see cref="StockMarket.Application.Common.Exceptions.MarketDataUnavailableException"/>
+/// when the provider can't be reached.
+/// </summary>
 public interface IStockListingMetadataProvider
 {
-    /// <summary>
-    /// Resolves a stock reference to a verified stock listing asynchronously.
-    /// </summary>
-    /// <param name="stock">The stock reference to resolve.</param>
-    /// <param name="cancellationToken">A token used to cancel the operation.</param>
-    /// <returns>A task that represents the asynchronous operation. The task result contains the verified stock listing if
-    /// resolution succeeds; otherwise, <see langword="null"/>.</returns>
+    /// <summary>Verifies one exchange-and-symbol pair.</summary>
+    /// <returns>The verified listing, or <see langword="null"/> if the symbol isn't listed on that exchange.</returns>
+    /// <exception cref="NotSupportedException">The exchange isn't one of <see cref="SupportedExchanges.All"/>.</exception>
     Task<VerifiedStockListing?> ResolveAsync(
         StockReference stock, CancellationToken cancellationToken = default);
+
+    /// <summary>Finds where a symbol is listed across <see cref="SupportedExchanges.All"/>.</summary>
+    /// <returns>Usually zero or one listing, since a US ticker belongs to a single exchange.</returns>
+    Task<IReadOnlyList<VerifiedStockListing>> FindBySymbolAsync(
+        TickerSymbol symbol, CancellationToken cancellationToken = default);
 }
