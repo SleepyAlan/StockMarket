@@ -27,7 +27,7 @@ public sealed class FinnhubStockSearchProvider : IStockSearchProvider
 
         var results = new List<StockSearchResult>();
 
-        foreach(var result in response?.Result ?? [])
+        foreach (var result in response?.Result ?? [])
         {
             if (string.IsNullOrWhiteSpace(result.Description) ||
                 string.IsNullOrWhiteSpace(result.Symbol)) continue;
@@ -37,15 +37,18 @@ public sealed class FinnhubStockSearchProvider : IStockSearchProvider
                 var stockSearchResult = new StockSearchResult(
                     Symbol: new TickerSymbol(result.Symbol),
                     CompanyName: result.Description,
+                    // Finnhub's search doesn't say which exchange or currency.
+                    // SearchStocksHandler verifies each against the symbol catalogue and fills these in.
                     Exchange: null,
-                    Currency: null);
+                    Currency: null,
+                    SecurityType: string.IsNullOrWhiteSpace(result.Type) ? null : result.Type.Trim());
                 results.Add(stockSearchResult);
             }
-            catch(ArgumentException) 
+            catch (ArgumentException)
             {
                 _logger.LogInformation("Unsupported symbol: {Symbol} from {Provider}",
-                    result.Symbol, "Finnhub");
-            } 
+                    result.Symbol, FinnhubClient.ProviderName);
+            }
         }
 
         return results;
