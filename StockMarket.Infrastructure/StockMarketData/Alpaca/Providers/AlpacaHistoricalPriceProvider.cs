@@ -8,104 +8,118 @@ namespace StockMarket.Infrastructure.StockMarketData.Alpaca.Providers;
 
 public sealed class AlpacaHistoricalPriceProvider : IHistoricalPriceProvider
 {
+    /// <summary>
+    /// The free plan serves SIP bars once they're 15 minutes old. The extra minute
+    /// covers clock drift between this server and Alpaca's.
+    /// </summary>
+    public static readonly TimeSpan SipDelay = TimeSpan.FromMinutes(16);
+
+    /// <summary>Alpaca's maximum page size. Five years of daily bars fit in one request.</summary>
+    public const int PageSize = 10_000;
+
+    /// <summary>
+    /// A guard against paging for minutes, not a limit the chart reaches: only minute bars over a long
+    /// range need more than one page.
+    /// </summary>
+    public const int MaxPages = 5;
+
     private readonly AlpacaClient _client;
-    private readonly IListingCurrencyReader _currencyReader;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<AlpacaHistoricalPriceProvider> _logger;
 
-    public AlpacaHistoricalPriceProvider(AlpacaClient client, IListingCurrencyReader currencyReader, ILogger<AlpacaHistoricalPriceProvider> logger)
+    public AlpacaHistoricalPriceProvider(
+        AlpacaClient client,
+        TimeProvider timeProvider,
+        ILogger<AlpacaHistoricalPriceProvider> logger)
     {
         _client = client;
-        _currencyReader = currencyReader;
+        _timeProvider = timeProvider;
         _logger = logger;
     }
 
-    /// <summary>
-    /// Asynchronously retrieves historical SIP price bars for the specified stock and returns them as a historical
-    /// price series.
-    /// </summary>
-    /// <remarks>Requests data from the SIP feed, paginates through provider results, and includes only bars
-    /// within the requested UTC range.</remarks>
-    /// <param name="request">Specifies the stock, time range, interval, and adjustment settings used to request historical bars.</param>
-    /// <param name="cancellationToken">Propagates notification that the operation should be canceled.</param>
-    /// <returns>A task that resolves to a historical price series when data is available; otherwise <see langword="null"/> if
-    /// the listing currency cannot be resolved or the data response is unavailable.</returns>
-    /// <exception cref="ArgumentException">Thrown when <c>request.ToUtc</c> is more recent than the minimum allowed SIP delay window.</exception>
-    public async Task<HistoricalPriceSeries?> GetHistoricalPricesAsync(HistoricalPriceRequest request, CancellationToken cancellationToken = default)
+    public async Task<HistoricalPriceSeries?> GetHistoricalPricesAsync(
+        HistoricalPriceRequest request, CancellationToken cancellationToken = default)
     {
-        var currency = await _currencyReader.GetCurrencyAsync(request.Stock, cancellationToken);
+        ArgumentNullException.ThrowIfNull(request);
 
-        if (currency is null)
-        {
-            _logger.LogWarning("Could not find listing currency for stock {StockReference}.", request.Stock);
-            return null;
-        }
+        // "Up to now" is the normal request and the newest 15 minutes just aren't available yet,
+        // so the end is trimmed instead of the request failing.
+        var latestAvailable = _timeProvider.GetUtcNow() - SipDelay;
+        var toUtc = request.ToUtc < latestAvailable ? request.ToUtc : latestAvailable;
 
-        var latestAllowedEnd = DateTimeOffset.UtcNow.AddMinutes(-16);
-        if (request.ToUtc > latestAllowedEnd) throw new ArgumentException("Historical SIP data must be at least 15 minutes old.");
-        
-
-        string timeframe = RetrieveTimeframe(request);
-        string adjustment = RetrieveAdjustment(request);
-
-        // https://docs.alpaca.markets/us/reference/stockbars
-        // Alpaca API may return less if there are more than 1000 bars,
-        // so we need to paginate through the results if there are more than 1000 bars.
         var bars = new List<HistoricalPriceBar>();
-        string? nextPageToken = null;
-        do
+
+        if (request.FromUtc < toUtc)
         {
-            string relativePath =
-                $"stocks/{Uri.EscapeDataString(request.Stock.Symbol.Value)}/bars" +
-                $"?timeframe={timeframe}" +
-                $"&start={Uri.EscapeDataString(request.FromUtc.ToString("O"))}" +
-                $"&end={Uri.EscapeDataString(request.ToUtc.ToString("O"))}" +
-                $"&adjustment={adjustment}" +
-                $"&feed=sip" +
-                $"&limit=1000" +
-                $"&sort=asc";
+            string? pageToken = null;
+            int pages = 0;
 
-            if (!string.IsNullOrEmpty(nextPageToken))
+            do
             {
-                relativePath += $"&page_token={Uri.EscapeDataString(nextPageToken)}";
-            }
-
-            var response = await _client
-                .GetAsync<AlpacaHistoricalBarsResponse>(relativePath, cancellationToken);
-
-            if (response is null) return null;
-
-            foreach (var bar in response.Bars ?? [])
-            {
-                if (bar.Timestamp < request.FromUtc ||bar.Timestamp >= request.ToUtc)
+                if (++pages > MaxPages)
                 {
-                    continue;
+                    _logger.LogWarning(
+                        "Stopped after {MaxPages} pages of Alpaca bars for {Stock}; returning the first {Count}.",
+                        MaxPages, request.Listing.Stock, bars.Count);
+                    break;
                 }
 
-                bars.Add(new HistoricalPriceBar(
-                    TimestampUtc: bar.Timestamp.ToUniversalTime(),
-                    Open: bar.Open,
-                    High: bar.High,
-                    Low: bar.Low,
-                    Close: bar.Close,
-                    Volume: bar.Volume));
+                var response = await _client.GetAsync<AlpacaHistoricalBarsResponse>(
+                    BuildPath(request, toUtc, pageToken), cancellationToken);
+
+                if (response is null) return null;
+
+                foreach (var bar in response.Bars ?? [])
+                {
+                    // Alpaca's start and end are both inclusive; the request is [FromUtc, ToUtc).
+                    if (bar.Timestamp < request.FromUtc || bar.Timestamp >= toUtc)
+                    {
+                        continue;
+                    }
+
+                    bars.Add(new HistoricalPriceBar(
+                        TimestampUtc: bar.Timestamp.ToUniversalTime(),
+                        Open: bar.Open,
+                        High: bar.High,
+                        Low: bar.Low,
+                        Close: bar.Close,
+                        Volume: bar.Volume));
+                }
+
+                pageToken = response.NextPageToken;
             }
-
-            nextPageToken = response.NextPageToken;
-
-        } while (!string.IsNullOrEmpty(nextPageToken));
+            while (!string.IsNullOrEmpty(pageToken));
+        }
 
         return new HistoricalPriceSeries(
-            Stock: request.Stock,
-            Currency: currency,
+            Stock: request.Listing.Stock,
+            Currency: request.Listing.Currency,
             Interval: request.Interval,
             Adjustment: request.Adjustment,
-            Provider: "Alpaca",
+            Provider: AlpacaClient.ProviderName,
             Feed: MarketDataFeed.Sip,
             Bars: bars);
-
     }
 
     #region Private Helpers
+
+    // https://docs.alpaca.markets/reference/stockbars
+    private static string BuildPath(HistoricalPriceRequest request, DateTimeOffset toUtc, string? pageToken)
+    {
+        string path =
+            $"stocks/{Uri.EscapeDataString(request.Listing.Stock.Symbol.Value)}/bars" +
+            $"?timeframe={RetrieveTimeframe(request)}" +
+            $"&start={Uri.EscapeDataString(request.FromUtc.ToString("O"))}" +
+            $"&end={Uri.EscapeDataString(toUtc.ToString("O"))}" +
+            $"&adjustment={RetrieveAdjustment(request)}" +
+            "&feed=sip" +
+            $"&limit={PageSize}" +
+            "&sort=asc";
+
+        return string.IsNullOrEmpty(pageToken)
+            ? path
+            : $"{path}&page_token={Uri.EscapeDataString(pageToken)}";
+    }
 
     private static string RetrieveAdjustment(HistoricalPriceRequest request) =>
         request.Adjustment switch
@@ -118,7 +132,7 @@ public sealed class AlpacaHistoricalPriceProvider : IHistoricalPriceProvider
             _ => throw new NotSupportedException("Unsupported price adjustment mode.")
         };
 
-    private static string RetrieveTimeframe(HistoricalPriceRequest request) => 
+    private static string RetrieveTimeframe(HistoricalPriceRequest request) =>
         request.Interval switch
         {
             HistoricalPriceInterval.OneMinute => "1Min",
