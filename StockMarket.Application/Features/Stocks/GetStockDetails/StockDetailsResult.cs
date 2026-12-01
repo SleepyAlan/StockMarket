@@ -4,13 +4,12 @@ using StockMarket.Application.Common.Models.MarketData;
 namespace StockMarket.Application.Features.Stocks.GetStockDetails;
 
 /// <summary>
-/// Represents detailed stock information, including reference data, company profile, and current quote.
+/// Represents stock details composed of a verified listing, company profile data, and current quote data.
 /// </summary>
-/// <remarks>Profile and quote data can be null when the information is unavailable.</remarks>
-/// <param name="Stock">The stock reference information.</param>
-/// <param name="Profile">The company profile information, if available.</param>
-/// <param name="Quote">The latest stock quote, if available.</param>
+/// <param name="Listing">Verified stock listing information.</param>
+/// <param name="Profile">Company profile market data result.</param>
+/// <param name="Quote">Stock quote market data result.</param>
 public sealed record StockDetailsResult(
-    StockReference Stock,
-    CompanyProfileResult? Profile,
-    StockQuote? Quote);
+    VerifiedStockListing Listing,
+    MarketDataResult<CompanyProfileResult> Profile,
+    MarketDataResult<StockQuote> Quote);
