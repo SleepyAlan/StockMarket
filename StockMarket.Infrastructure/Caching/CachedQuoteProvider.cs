@@ -19,16 +19,17 @@ public sealed class CachedQuoteProvider : IQuoteProvider
     }
 
     public async Task<StockQuote?> GetStockQuoteAsync(
-        StockReference stockReference, CancellationToken cancellationToken = default)
+        VerifiedStockListing listing, CancellationToken cancellationToken = default)
     {
-        string cacheKey = $"stocks:quote:{stockReference.Symbol}:{stockReference.Exchange}";
+        var stock = listing.Stock;
+        string cacheKey = $"stocks:quote:{stock.Symbol}:{stock.Exchange}";
 
         if (_cache.TryGetValue(cacheKey, out StockQuote? cached) && cached is not null)
         {
             return cached;
         }
 
-        var quote = await _quoteProvider.GetStockQuoteAsync(stockReference, cancellationToken);
+        var quote = await _quoteProvider.GetStockQuoteAsync(listing, cancellationToken);
 
         if (quote is not null)
         {
