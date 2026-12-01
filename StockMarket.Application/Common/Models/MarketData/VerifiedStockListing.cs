@@ -1,13 +1,20 @@
 ﻿using StockMarket.Domain.ValueObjects;
+
 namespace StockMarket.Application.Common.Models.MarketData;
 
 /// <summary>
 /// A listing a provider has confirmed exists on a supported exchange, with its trading currency.
-/// Produced by <see cref="StockMarket.Application.Abstractions.StockMarketData.IStockListingMetadataProvider"/>;
-/// search uses it to mark hits as verified, and registration checks it before saving anything.
+/// Produced by <see cref="StockMarket.Application.Abstractions.StockMarketData.IStockListingMetadataProvider"/>.
+/// Search uses it to mark hits as verified, registration checks it before saving anything, and the
+/// quote and price-history providers take it so they know which currency the prices are in.
 /// </summary>
+/// <param name="Name">
+/// The provider's own name for the security ("APPLE INC"), when it has one. The details page falls
+/// back to it when there's no company profile, which is the usual case for ETFs.
+/// </param>
 public sealed record VerifiedStockListing(
     StockReference Stock,
     CurrencyCode Currency,
     string ProviderSymbol,
-    string Provider);
+    string Provider,
+    string? Name = null);
