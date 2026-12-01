@@ -11,13 +11,19 @@ namespace StockMarket.Application.Tests.StocksTests;
 
 public class GetHistoricalPricesHandlerTests
 {
-    private readonly Mock<IHistoricalPriceProvider> _providerMock;
+    private readonly Mock<IStockListingMetadataProvider> _listingProviderMock = new();
+    private readonly Mock<IHistoricalPriceProvider> _providerMock = new();
     private readonly GetHistoricalPricesHandler _handler;
 
     public GetHistoricalPricesHandlerTests()
     {
-        _providerMock = new Mock<IHistoricalPriceProvider>();
-        _handler = new GetHistoricalPricesHandler(_providerMock.Object);
+        // Every stock on a supported exchange verifies, in USD, unless a test says otherwise.
+        _listingProviderMock
+            .Setup(x => x.ResolveAsync(It.IsAny<StockReference>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((StockReference stock, CancellationToken _) =>
+                new VerifiedStockListing(stock, new CurrencyCode("USD"), stock.Symbol.Value, "Test"));
+
+        _handler = new GetHistoricalPricesHandler(_listingProviderMock.Object, _providerMock.Object);
     }
 
     #region HandleAsync Tests
@@ -55,7 +61,7 @@ public class GetHistoricalPricesHandlerTests
         // Arrange
         var stock = new StockReference(
             Symbol: new TickerSymbol("AAPL"),
-            Exchange: new ExchangeCode("XNSD"));
+            Exchange: new ExchangeCode("XNAS"));
 
         var query = new GetHistoricalPricesQuery(
             Stock: stock,
@@ -77,7 +83,7 @@ public class GetHistoricalPricesHandlerTests
         // Arrange
         var stock = new StockReference(
             Symbol: new TickerSymbol("AAPL"),
-            Exchange: new ExchangeCode("XNSD"));
+            Exchange: new ExchangeCode("XNAS"));
 
         var query = new GetHistoricalPricesQuery(
             Stock: stock,
@@ -98,7 +104,7 @@ public class GetHistoricalPricesHandlerTests
         // Arrange
         var stock = new StockReference(
             Symbol: new TickerSymbol("AAPL"),
-            Exchange: new ExchangeCode("XNSD"));
+            Exchange: new ExchangeCode("XNAS"));
 
         var sameTime = DateTimeOffset.UtcNow;
         var query = new GetHistoricalPricesQuery(
@@ -119,7 +125,7 @@ public class GetHistoricalPricesHandlerTests
         // Arrange
         var stock = new StockReference(
             Symbol: new TickerSymbol("AAPL"),
-            Exchange: new ExchangeCode("XNSD"));
+            Exchange: new ExchangeCode("XNAS"));
 
         var fromTime = DateTimeOffset.UtcNow;
         var toTime = fromTime.AddDays(-10);
@@ -146,7 +152,7 @@ public class GetHistoricalPricesHandlerTests
 
         var stock = new StockReference(
             Symbol: new TickerSymbol("AAPL"),
-            Exchange: new ExchangeCode("XNSD"));
+            Exchange: new ExchangeCode("XNAS"));
 
         var query = new GetHistoricalPricesQuery(
             Stock: stock,
@@ -167,7 +173,7 @@ public class GetHistoricalPricesHandlerTests
         // Arrange
         var stock = new StockReference(
             Symbol: new TickerSymbol("AAPL"),
-            Exchange: new ExchangeCode("XNSD"));
+            Exchange: new ExchangeCode("XNAS"));
 
         var now = DateTimeOffset.UtcNow;
         var unorderedBars = new[]
@@ -213,7 +219,7 @@ public class GetHistoricalPricesHandlerTests
         // Arrange
         var stock = new StockReference(
             Symbol: new TickerSymbol("MSFT"),
-            Exchange: new ExchangeCode("XNSD"));
+            Exchange: new ExchangeCode("XNAS"));
 
         var now = DateTimeOffset.UtcNow;
         var sortedBars = new[]
@@ -239,7 +245,7 @@ public class GetHistoricalPricesHandlerTests
 
         var stock2 = new StockReference(
             Symbol: new TickerSymbol("MSFT"),
-            Exchange: new ExchangeCode("XNSD"));
+            Exchange: new ExchangeCode("XNAS"));
 
         var query = new GetHistoricalPricesQuery(
             Stock: stock2,
@@ -264,7 +270,7 @@ public class GetHistoricalPricesHandlerTests
         // Arrange
         var stock = new StockReference(
             Symbol: new TickerSymbol("GOOGL"),
-            Exchange: new ExchangeCode("XNSD"));
+            Exchange: new ExchangeCode("XNAS"));
 
         var now = DateTimeOffset.UtcNow;
         var bars = new[]
@@ -308,7 +314,7 @@ public class GetHistoricalPricesHandlerTests
         // Arrange
         var stock = new StockReference(
             Symbol: new TickerSymbol("JPM"),
-            Exchange: new ExchangeCode("XNYM"));
+            Exchange: new ExchangeCode("XNAS"));
 
         var now = DateTimeOffset.UtcNow;
         var bars = new[]
@@ -350,7 +356,7 @@ public class GetHistoricalPricesHandlerTests
         // Arrange
         var stock = new StockReference(
             Symbol: new TickerSymbol("TSLA"),
-            Exchange: new ExchangeCode("XNSD"));
+            Exchange: new ExchangeCode("XNAS"));
 
         var utcNow = DateTimeOffset.UtcNow;
         var localFromTime = new DateTimeOffset(utcNow.AddDays(-30).DateTime, TimeSpan.FromHours(5));
@@ -392,7 +398,7 @@ public class GetHistoricalPricesHandlerTests
         // Arrange
         var stock = new StockReference(
             Symbol: new TickerSymbol("META"),
-            Exchange: new ExchangeCode("XNSD"));
+            Exchange: new ExchangeCode("XNAS"));
 
         _providerMock
             .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<HistoricalPriceRequest>(), It.IsAny<CancellationToken>()))
@@ -416,7 +422,7 @@ public class GetHistoricalPricesHandlerTests
         // Arrange
         var stock = new StockReference(
             Symbol: new TickerSymbol("NFLX"),
-            Exchange: new ExchangeCode("XNSD"));
+            Exchange: new ExchangeCode("XNAS"));
 
         var cts = new CancellationTokenSource();
         var cancellationToken = cts.Token;
@@ -449,6 +455,88 @@ public class GetHistoricalPricesHandlerTests
         _providerMock.Verify(
             x => x.GetHistoricalPricesAsync(It.IsAny<HistoricalPriceRequest>(), cancellationToken),
             Times.Once);
+    }
+
+    #endregion
+
+    #region Listing verification
+
+    [Fact]
+    public async Task HandleAsync_WhenExchangeIsNotSupported_ReturnsNullWithoutCallingProviders()
+    {
+        // Arrange
+        var query = new GetHistoricalPricesQuery(
+            Stock: new StockReference(new TickerSymbol("RY"), new ExchangeCode("XTSE")),
+            FromUtc: DateTimeOffset.UtcNow.AddDays(-30),
+            ToUtc: DateTimeOffset.UtcNow,
+            Interval: HistoricalPriceInterval.OneDay);
+
+        // Act
+        var result = await _handler.HandleAsync(query);
+
+        // Assert
+        result.Should().BeNull();
+        _listingProviderMock.Verify(
+            x => x.ResolveAsync(It.IsAny<StockReference>(), It.IsAny<CancellationToken>()), Times.Never);
+        _providerMock.Verify(
+            x => x.GetHistoricalPricesAsync(It.IsAny<HistoricalPriceRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenListingIsNotFound_ReturnsNullWithoutCallingThePriceProvider()
+    {
+        // Arrange
+        _listingProviderMock
+            .Setup(x => x.ResolveAsync(It.IsAny<StockReference>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((VerifiedStockListing?)null);
+
+        var query = new GetHistoricalPricesQuery(
+            Stock: new StockReference(new TickerSymbol("AAPL"), new ExchangeCode("XNYS")),
+            FromUtc: DateTimeOffset.UtcNow.AddDays(-30),
+            ToUtc: DateTimeOffset.UtcNow,
+            Interval: HistoricalPriceInterval.OneDay);
+
+        // Act
+        var result = await _handler.HandleAsync(query);
+
+        // Assert
+        result.Should().BeNull();
+        _providerMock.Verify(
+            x => x.GetHistoricalPricesAsync(It.IsAny<HistoricalPriceRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task HandleAsync_SendsTheVerifiedListingToTheProvider()
+    {
+        // Arrange
+        var stock = new StockReference(new TickerSymbol("SPY"), new ExchangeCode("ARCX"));
+        var listing = new VerifiedStockListing(stock, new CurrencyCode("USD"), "SPY", "Finnhub", "SPDR S&P 500 ETF TRUST");
+
+        _listingProviderMock
+            .Setup(x => x.ResolveAsync(stock, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(listing);
+
+        HistoricalPriceRequest? capturedRequest = null;
+        _providerMock
+            .Setup(x => x.GetHistoricalPricesAsync(It.IsAny<HistoricalPriceRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((HistoricalPriceRequest r, CancellationToken _) => capturedRequest = r)
+            .ReturnsAsync((HistoricalPriceSeries?)null);
+
+        var query = new GetHistoricalPricesQuery(
+            Stock: stock,
+            FromUtc: DateTimeOffset.UtcNow.AddDays(-30),
+            ToUtc: DateTimeOffset.UtcNow,
+            Interval: HistoricalPriceInterval.OneDay,
+            Adjustment: PriceAdjustmentMode.SplitDividendAndSpinOffAdjusted);
+
+        // Act
+        await _handler.HandleAsync(query);
+
+        // Assert
+        capturedRequest.Should().NotBeNull();
+        capturedRequest!.Listing.Should().Be(listing);
+        capturedRequest.Interval.Should().Be(HistoricalPriceInterval.OneDay);
+        capturedRequest.Adjustment.Should().Be(PriceAdjustmentMode.SplitDividendAndSpinOffAdjusted);
     }
 
     #endregion

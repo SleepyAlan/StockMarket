@@ -75,6 +75,20 @@ public sealed class FinnhubStockListingMetadataProviderTests : IDisposable
     #region ResolveAsync
 
     [Fact]
+    public async Task ResolveAsync_CarriesTheCatalogueName()
+    {
+        // Arrange
+        var sut = CreateSut();
+
+        // Act
+        var listing = await sut.ResolveAsync(Stock("SPY", "ARCX"));
+
+        // Assert
+        Assert.NotNull(listing);
+        Assert.Equal("SPDR S&P 500 ETF TRUST", listing.Name);
+    }
+
+    [Fact]
     public async Task ResolveAsync_WhenListedOnThatExchange_ReturnsVerifiedListing()
     {
         // Arrange
