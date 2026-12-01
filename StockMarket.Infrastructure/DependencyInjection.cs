@@ -2,6 +2,7 @@
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Options;
 using StockMarket.Application.Abstractions.Persistence;
@@ -40,7 +41,6 @@ public static class DependencyInjection
         services.AddScoped<IWatchlistRepository, WatchlistRepository>();
         services.AddScoped<IWatchlistQueries, WatchlistQueries>();
         services.AddScoped<IStockListingReader, StockListingReader>();
-        services.AddScoped<IListingCurrencyReader, ListingCurrencyReader>();
 
         // Caching
         services.AddMemoryCache();
@@ -73,6 +73,8 @@ public static class DependencyInjection
         services.Decorate<ICompanyProfileProvider, CachedCompanyProfileProvider>();
         services.Decorate<IQuoteProvider, CachedQuoteProvider>();
 
+        // The system clock; tests swap in a fixed one (the Alpaca provider trims ranges against "now").
+        services.TryAddSingleton(TimeProvider.System);
 
         //// Alpaca
         // Configuration
