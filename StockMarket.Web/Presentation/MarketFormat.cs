@@ -1,0 +1,109 @@
+﻿using StockMarket.Domain.ValueObjects;
+using System.Globalization;
+
+namespace StockMarket.Web.Presentation;
+
+/// <summary>
+/// Display rules for market numbers and times, shared by every page that shows prices so the details page,
+/// watchlists and holdings can't drift apart. Output never depends on the server's culture.
+/// </summary>
+public static class MarketFormat
+{
+    // U+2212 MINUS SIGN: as wide as "+", so signed numbers line up.
+    private const string Minus = "\u2212";
+
+    // Looked up once. On Windows, .NET maps this IANA id to "Eastern Standard Time" through ICU;
+    // if it throws, the host has no time-zone data (e.g. a slim Linux image without tzdata).
+    private static readonly TimeZoneInfo Eastern = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+
+    /// <summary>"$278.85", "$1,234.50", "$0.4512". Only USD gets a symbol; the page shows the currency code beside it.</summary>
+    public static string Price(Money price)
+    {
+        ArgumentNullException.ThrowIfNull(price);
+
+        string text = Round(price.Amount, DecimalsFor(price.Amount))
+            .ToString(NumberPattern(price.Amount), CultureInfo.InvariantCulture);
+
+        return price.Currency.Value.Equals("USD", StringComparison.OrdinalIgnoreCase)
+            ? $"${text}"
+            : text;
+    }
+
+    /// <summary>
+    /// "+3.12 (+1.13%)" or "−1.85 (−0.30%)". The change uses the price's decimal rule; the percent always has 2.
+    /// A change too small to show is "0.00 (0.00%)" and <see cref="PriceDirection.Flat"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="previousClose"/> is zero or negative.</exception>
+    /// <exception cref="ArgumentException">The two amounts are in different currencies.</exception>
+    public static PriceChange Change(Money price, Money previousClose)
+    {
+        ArgumentNullException.ThrowIfNull(price);
+        ArgumentNullException.ThrowIfNull(previousClose);
+
+        if (previousClose.Amount <= 0m)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(previousClose), previousClose.Amount, "A percentage change needs a positive previous close.");
+        }
+
+        if (price.Currency != previousClose.Currency)
+        {
+            throw new ArgumentException("The price and previous close must be in the same currency.", nameof(previousClose));
+        }
+
+        // Round both to the precision the price is shown at, so the change agrees with the number on screen
+        // and a difference too small to see comes out as exactly zero.
+        int decimals = DecimalsFor(price.Amount);
+        decimal change = Round(price.Amount, decimals) - Round(previousClose.Amount, decimals);
+
+        // A fraction (0.0113) rounded to 4 places; the "%" in the format multiplies by 100 and shows 2 (1.13%).
+        decimal fraction = Round(change / previousClose.Amount, 4);
+
+        PriceDirection direction = change switch
+        {
+            > 0m => PriceDirection.Up,
+            < 0m => PriceDirection.Down,
+            _ => PriceDirection.Flat
+        };
+
+        string changeText = change.ToString(Signed(NumberPattern(price.Amount)), CultureInfo.InvariantCulture);
+        string percentText = fraction.ToString(Signed("0.00%"), CultureInfo.InvariantCulture);
+
+        return new PriceChange($"{changeText} ({percentText})", direction);
+    }
+
+    /// <summary>"Nov 28, 1:00 PM ET": the instant in New York time, correct on both sides of daylight saving.</summary>
+    public static string EasternTime(DateTimeOffset instant)
+    {
+        // ConvertTime keeps the input's offset in play; reading instant.DateTime would drop it.
+        DateTimeOffset eastern = TimeZoneInfo.ConvertTime(instant, Eastern);
+        return eastern.ToString("MMM d, h:mm tt 'ET'", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>"Dec 12, 1980".</summary>
+    public static string Date(DateOnly date) =>
+        date.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
+
+    #region Helpers
+
+    // $1 and up: cents. Under $1: up to 4 decimals, the tick size sub-dollar stocks trade in.
+    private static int DecimalsFor(decimal price) => price < 1m ? 4 : 2;
+
+    // At least 2 decimals; under $1, up to 4 without trailing zeros ("0.50", "0.4512").
+    private static string NumberPattern(decimal price) => price < 1m ? "#,##0.00##" : "#,##0.00";
+
+    // Sections are positive;negative;zero. The negative section formats the absolute value, so it supplies
+    // its own sign, and a value that rounds to zero lands in the unsigned zero section.
+    private static string Signed(string pattern) => $"+{pattern};{Minus}{pattern};{pattern}";
+
+    // Half away from zero, as people expect on a price ($278.845 → $278.85). Math.Round defaults to banker's rounding.
+    private static decimal Round(decimal value, int decimals) =>
+        Math.Round(value, decimals, MidpointRounding.AwayFromZero);
+
+    #endregion
+}
+
+/// <summary>A formatted change and its direction, so a view can pick the colour and arrow without parsing text.</summary>
+public sealed record PriceChange(string Text, PriceDirection Direction);
+
+public enum PriceDirection { Flat, Up, Down }
