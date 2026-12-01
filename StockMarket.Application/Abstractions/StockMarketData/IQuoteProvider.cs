@@ -1,17 +1,16 @@
-﻿using StockMarket.Application.Common.Models;
-using StockMarket.Application.Common.Models.MarketData;
+﻿using StockMarket.Application.Common.Models.MarketData;
 
 namespace StockMarket.Application.Abstractions.StockMarketData;
 
 public interface IQuoteProvider
 {
-    /// <summary>
-    /// Asynchronously retrieves the stock quote for the specified stock reference.
-    /// </summary>
-    /// <param name="stockReference">The reference of the stock for which to retrieve the quote.</param>
+    /// <summary>Gets the latest quote for a listing that has already been verified.</summary>
+    /// <param name="listing">The verified listing. Its <see cref="VerifiedStockListing.Currency"/> is the quote's currency.</param>
     /// <param name="cancellationToken">Token used to cancel the asynchronous operation.</param>
-    /// <returns>A task that represents the asynchronous operation. The task result contains the stock quote.
-    /// Return <c>null</c> if the stock quote is not available.</returns>
+    /// <returns>The quote, or <c>null</c> when the provider has no usable price for the listing.</returns>
+    /// <exception cref="StockMarket.Application.Common.Exceptions.MarketDataUnavailableException">
+    /// The provider couldn't be reached, rate limited the request, or rejected the credentials.
+    /// </exception>
     Task<StockQuote?> GetStockQuoteAsync(
-        StockReference stockReference, CancellationToken cancellationToken = default);
+        VerifiedStockListing listing, CancellationToken cancellationToken = default);
 }
