@@ -1,8 +1,6 @@
 ﻿using Microsoft.Extensions.DependencyInjection;
-using StockMarket.Application.Features.Stocks.GetCompanyProfile;
 using StockMarket.Application.Features.Stocks.GetHistoricalPrices;
 using StockMarket.Application.Features.Stocks.GetStockDetails;
-using StockMarket.Application.Features.Stocks.GetStockQuote;
 using StockMarket.Application.Features.Stocks.ResolveOrRegisterStockListing;
 using StockMarket.Application.Features.Stocks.SearchStocks;
 using StockMarket.Application.Features.Watchlists.AddStockToWatchlist;
@@ -18,12 +16,10 @@ public static class DependencyInjection
     {
         services // Queries
             .AddScoped<SearchStocksHandler>()
-            .AddScoped<GetStockQuoteHandler>()
-            .AddScoped<GetCompanyProfileHandler>()
-            .AddScoped<GetHistoricalPricesHandler>()
             .AddScoped<GetStockDetailsHandler>()
+            .AddScoped<GetHistoricalPricesHandler>()
             .AddScoped<GetWatchlistsHandler>();
-     
+
         services // Commands
             .AddScoped<CreateWatchlistHandler>()
             .AddScoped<AddStockToWatchlistHandler>()
