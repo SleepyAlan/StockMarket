@@ -19,6 +19,13 @@ public sealed class FinnhubCompanyProfileResponse
     [JsonPropertyName("weburl")]
     public string? WebsiteUrl { get; init; }
 
+    [JsonPropertyName("logo")]
+    public string? Logo { get; init; }
+
+    // "1980-12-12"
+    [JsonPropertyName("ipo")]
+    public string? IpoDate { get; init; }
+
     [JsonPropertyName("currency")]
     public string? ReportingCurrency { get; init; }
     // Possibility that trading currency is different from reporting currency.
