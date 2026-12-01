@@ -1,42 +1,75 @@
 ﻿using StockMarket.Application.Abstractions.StockMarketData;
+using StockMarket.Application.Common.Exceptions;
+using StockMarket.Application.Common.Models;
+using StockMarket.Application.Common.Models.MarketData;
 
 namespace StockMarket.Application.Features.Stocks.GetStockDetails;
 
 public sealed class GetStockDetailsHandler
 {
+    private readonly IStockListingMetadataProvider _listingProvider;
     private readonly ICompanyProfileProvider _companyProfileProvider;
     private readonly IQuoteProvider _quoteProvider;
 
-    public GetStockDetailsHandler(ICompanyProfileProvider companyProfileProvider, IQuoteProvider quoteProvider)
+    public GetStockDetailsHandler(
+        IStockListingMetadataProvider listingProvider,
+        ICompanyProfileProvider companyProfileProvider,
+        IQuoteProvider quoteProvider)
     {
+        _listingProvider = listingProvider;
         _companyProfileProvider = companyProfileProvider;
         _quoteProvider = quoteProvider;
     }
 
+    /// <returns>
+    /// The details, or <c>null</c> when the exchange isn't supported or the symbol isn't listed on it.
+    /// </returns>
+    /// <exception cref="MarketDataUnavailableException">
+    /// The listing couldn't be verified because the provider is unavailable. Profile and quote failures
+    /// don't throw: they come back as <see cref="MarketDataStatus.Failed"/> so the rest of the page still shows.
+    /// </exception>
     public async Task<StockDetailsResult?> HandleAsync(
-        GetStockDetailsQuery query,
-        CancellationToken cancellationToken = default)
+        GetStockDetailsQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query, nameof(query));
         ArgumentNullException.ThrowIfNull(query.Stock, nameof(query.Stock));
 
-        // Both operations are independent.
-        var profileTask = _companyProfileProvider
-            .GetCompanyProfileAsync(query.Stock, cancellationToken);
-        var quoteTask = _quoteProvider
-            .GetStockQuoteAsync(query.Stock, cancellationToken);
+        // Unsupported exchange is "not found"
+        if (!SupportedExchanges.IsSupported(query.Stock.Exchange))
+        {
+            return null;
+        }
 
-        // Execute concurrently.
+        // Read-only operation: symbol catalogue confirms the listing and supplies its currency.
+        var listing = await _listingProvider.ResolveAsync(query.Stock, cancellationToken);
+        if (listing is null)
+        {
+            return null;
+        }
+
+        // Independent lookups, run together.
+        var profileTask = LoadAsync<CompanyProfileResult>(
+            () => _companyProfileProvider.GetCompanyProfileAsync(listing.Stock, cancellationToken));
+
+        var quoteTask = LoadAsync<StockQuote>(
+            () => _quoteProvider.GetStockQuoteAsync(listing, cancellationToken));
+
         await Task.WhenAll(profileTask, quoteTask);
-        var profile = await profileTask;
-        var quote = await quoteTask;
 
-        // Neither provider returned data.
-        if (profile is null && quote is null) return null;
+        return new StockDetailsResult(listing, await profileTask, await quoteTask);
+    }
 
-        return new StockDetailsResult(
-            Stock: query.Stock,
-            Profile: profile,
-            Quote: quote);
+    // Only provider failures become a result. Anything else (a bug, the caller cancelling) still throws.
+    private static async Task<MarketDataResult<T>> LoadAsync<T>(Func<Task<T?>> load) where T : class
+    {
+        try
+        {
+            var value = await load();
+            return value is null ? MarketDataResult<T>.Missing() : MarketDataResult<T>.Loaded(value);
+        }
+        catch (MarketDataUnavailableException ex)
+        {
+            return MarketDataResult<T>.Failed(ex);
+        }
     }
 }
