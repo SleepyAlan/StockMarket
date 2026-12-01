@@ -90,7 +90,7 @@ public sealed class FinnhubSymbolCatalog
                 continue;
             }
 
-            if (!TryCreateListing(exchange, dto.Symbol, dto.Currency, out var listing))
+            if (!TryCreateListing(exchange, dto.Symbol, dto.Currency, dto.Description, out var listing))
             {
                 continue;
             }
@@ -108,6 +108,7 @@ public sealed class FinnhubSymbolCatalog
         ExchangeCode exchange,
         string symbol,
         string currency,
+        string? description,
         [NotNullWhen(true)] out VerifiedStockListing? listing)
     {
         try
@@ -118,7 +119,8 @@ public sealed class FinnhubSymbolCatalog
                 Stock: new StockReference(ticker, exchange),
                 Currency: new CurrencyCode(currency),
                 ProviderSymbol: ticker.Value,
-                Provider: FinnhubClient.ProviderName);
+                Provider: FinnhubClient.ProviderName,
+                Name: string.IsNullOrWhiteSpace(description) ? null : description.Trim());
 
             return true;
         }
