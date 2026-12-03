@@ -24,12 +24,6 @@ public static class StockDetailsMapper
 
     private static StockAboutViewModel ToAbout(StockDetailsResult result)
     {
-        //About rows: Rows come in this order, and each is skipped when it has no value:
-        //Industry.
-        //Country, as the RegionInfo English name(US → United States), or the raw value if RegionInfo rejects it.
-        //Listed since, formatted with MarketFormat.Date.
-        //Website, shown as the host without a leading www., with Url set to the full URL.
-        //Always last: Exchange(Nasdaq(XNAS)) and Currency(USD). If the profile is missing or failed, only these two rows appear.
         var rows = new List<AboutRowViewModel>();
         if (result.Profile.IsLoaded)
         {
@@ -56,14 +50,7 @@ public static class StockDetailsMapper
             }
             if (result.Profile.Value.WebsiteUrl is string url)
             {
-                var displayUrl = Regex.Replace(
-                    url.Trim(),
-                    @"^(?:https?://)?(?:www\.)?|/.*$",
-                    "",
-                    RegexOptions.IgnoreCase
-                ).ToLowerInvariant();
-
-                rows.Add(new("Website", displayUrl, url));
+                rows.Add(new("Website", FormatDisplayHost(url), url));
             }
         }
         var exchange = result.Listing.Stock.Exchange.Value;
@@ -112,4 +99,19 @@ public static class StockDetailsMapper
             LogoUrl = result.Profile.IsLoaded ? result.Profile.Value.LogoUrl : null
         };
     }
+
+    private static string FormatDisplayHost(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return url;
+
+        var host = uri.Host;
+
+        if (host.StartsWith("www.", StringComparison.OrdinalIgnoreCase))
+        {
+            host = host[4..];
+        }
+
+        return host;
+    }
+
 }

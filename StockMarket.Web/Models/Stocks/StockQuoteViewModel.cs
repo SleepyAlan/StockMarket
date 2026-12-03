@@ -2,7 +2,7 @@
 
 namespace StockMarket.Web.Models.Stocks;
 
-public class StockQuoteViewModel
+public sealed class StockQuoteViewModel
 {
     public required string PriceText { get; init; }  // "$278.85"
     public required string Currency { get; init; }   // "USD"

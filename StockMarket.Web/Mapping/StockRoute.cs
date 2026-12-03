@@ -23,7 +23,7 @@ public static class StockRoute
             stock = reference;
             return true;
         }
-        catch (Exception ex) when (ex is ArgumentException or ArgumentNullException)
+        catch (ArgumentException)
         {
             stock = null;
             return false;

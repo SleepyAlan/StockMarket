@@ -2,7 +2,7 @@
 
 namespace StockMarket.Web.Models.Stocks;
 
-public class StockDetailsViewModel
+public sealed class StockDetailsViewModel
 {
     public required StockHeaderViewModel Header { get; init; }
     public required MarketDataStatus QuoteStatus { get; init; }
