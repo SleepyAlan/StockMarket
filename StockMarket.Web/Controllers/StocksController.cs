@@ -5,7 +5,6 @@ using StockMarket.Application.Features.Stocks.GetStockDetails;
 using StockMarket.Application.Features.Stocks.SearchStocks;
 using StockMarket.Web.Mapping;
 using StockMarket.Web.Models.Stocks;
-using StockMarket.Web.Presentation;
 
 namespace StockMarket.Web.Controllers;
 
@@ -94,12 +93,12 @@ public sealed class StocksController : Controller
 
         if (result.Profile.Status == MarketDataStatus.Failed && result.Profile.Error is not null)
         {
-            LogUnavailable(result.Profile.Error, "Get stock details");
+            LogUnavailable(result.Profile.Error, "Get company profile");
         }
 
         if (result.Quote.Status == MarketDataStatus.Failed && result.Quote.Error is not null)
         {
-            LogUnavailable(result.Quote.Error, "Get stock details");
+            LogUnavailable(result.Quote.Error, "Get quote");
         }
 
         return View(StockDetailsMapper.ToViewModel(result));
