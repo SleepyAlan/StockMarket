@@ -1,4 +1,5 @@
-﻿using StockMarket.Application.Features.Stocks.GetStockDetails;
+﻿using StockMarket.Application.Common.Models.MarketData;
+using StockMarket.Application.Features.Stocks.GetStockDetails;
 using StockMarket.Web.Models.Stocks;
 using StockMarket.Web.Presentation;
 using System.Globalization;
@@ -17,7 +18,7 @@ public static class StockDetailsMapper
             Header = ToHeader(result),
             About = ToAbout(result),
             QuoteStatus = result.Quote.Status,
-            Quote = ToQuote(result)
+            Quote = result.Quote.Status == MarketDataStatus.Loaded ? ToQuote(result) : null
         };
     }
 

@@ -1,5 +1,7 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using StockMarket.Application.Common.Exceptions;
+using StockMarket.Application.Common.Models.MarketData;
+using StockMarket.Application.Features.Stocks.GetStockDetails;
 using StockMarket.Application.Features.Stocks.SearchStocks;
 using StockMarket.Web.Mapping;
 using StockMarket.Web.Models.Stocks;
@@ -11,12 +13,15 @@ namespace StockMarket.Web.Controllers;
 public sealed class StocksController : Controller
 {
     private readonly SearchStocksHandler _searchStocks;
+    private readonly GetStockDetailsHandler _getStockDetails;
     private readonly ILogger<StocksController> _logger;
 
     public StocksController(
         SearchStocksHandler searchStocks,
+        GetStockDetailsHandler getStockDetails, 
         ILogger<StocksController> logger)
     {
+        _getStockDetails = getStockDetails;
         _searchStocks = searchStocks;
         _logger = logger;
     }
@@ -50,7 +55,7 @@ public sealed class StocksController : Controller
         }
         catch (MarketDataUnavailableException ex)
         {
-            LogUnavailable(ex);
+            LogUnavailable(ex, "Stock search");
 
             // Unlike other exceptions, this one is expected to happen occasionally,
             // so we return a custom 503 Service Unavailable response.
@@ -60,26 +65,61 @@ public sealed class StocksController : Controller
         }
     }
 
-    // GET /stocks/XNAS/AAPL Work in progress. This is a placeholder for the details page, which will be implemented in a future PR.
     [HttpGet("{mic:length(4)}/{symbol}")]
-    public IActionResult Details(string mic, string symbol)
+    public async Task<IActionResult> Details(string mic, string symbol, CancellationToken cancellationToken)
     {
-        ViewData["Symbol"] = symbol.ToUpperInvariant();
-        ViewData["Exchange"] = ExchangeNames.For(mic);
-        return View();
+        StockDetailsResult? result = null;
+        if (StockRoute.TryParse(mic, symbol, out var stock))
+        {
+            try
+            {
+                result = await _getStockDetails
+                    .HandleAsync(new GetStockDetailsQuery(stock), cancellationToken);
+            }
+            catch (MarketDataUnavailableException ex)
+            {
+                LogUnavailable(ex, "Get stock details");
+                var viewResult = View("ListingError", ListingErrorViewModel.Unavailable(mic, symbol, ex.Reason));
+                viewResult.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                return viewResult;
+            }
+            
+        }
+        if (result is null)
+        {
+            var viewResult = View("ListingError", ListingErrorViewModel.NotFound(mic, symbol));
+            viewResult.StatusCode = StatusCodes.Status404NotFound;
+            return viewResult;
+        }
+
+        if (result.Profile.Status == MarketDataStatus.Failed && result.Profile.Error is not null)
+        {
+            LogUnavailable(result.Profile.Error, "Get stock details");
+        }
+
+        if (result.Quote.Status == MarketDataStatus.Failed && result.Quote.Error is not null)
+        {
+            LogUnavailable(result.Quote.Error, "Get stock details");
+        }
+
+        return View(StockDetailsMapper.ToViewModel(result));
     }
 
     #region Non-action helpers
 
-    private void LogUnavailable(MarketDataUnavailableException ex)
+    private void LogUnavailable(MarketDataUnavailableException ex, string whatOperationFailed)
     {
         if (ex.Reason == MarketDataFailureReason.AccessDenied)
         {
-            _logger.LogError(ex, "Stock search failed: {Provider} rejected the credentials", ex.Provider);
+            _logger.LogError(ex,
+                "{Operation} failed: {Provider} rejected the credentials",
+                whatOperationFailed, ex.Provider);
         }
         else
         {
-            _logger.LogWarning(ex, "Stock search unavailable: {Provider} {Reason}", ex.Provider, ex.Reason);
+            _logger.LogWarning(ex,
+                "{Operation} unavailable: {Provider} {Reason}",
+                whatOperationFailed, ex.Provider, ex.Reason);
         }
     }
 
