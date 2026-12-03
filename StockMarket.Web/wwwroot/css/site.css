@@ -4,6 +4,7 @@
       2) Form controls & validation
       3) Market data utilities
       4) Layout
+      5) Stock details
 */
 
 /* === Base / Typography === */
@@ -87,4 +88,22 @@ main:focus {
 /* Bootstrap has no max-width scale; keeps a long email from wrapping the navbar */
 .navbar-user {
     max-width: 14rem;
+}
+
+/* === Stock details === */
+/* Bootstrap has no fixed-size utilities; keeps the logo and the lettered fallback the same square */
+.stock-logo {
+    width: 3rem;
+    height: 3rem;
+}
+
+/* Bootstrap has no height scale; the chart library needs a container with a set height */
+.price-chart {
+    height: 20rem;
+}
+
+@media (min-width: 992px) {
+    .price-chart {
+        height: 24rem;
+    }
 }

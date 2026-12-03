@@ -1,0 +1,40 @@
+﻿@model StockQuoteViewModel
+@* Latest price and its change since the previous close. In Shared so watchlist rows (5D) and holdings can reuse it. *@
+@{
+  var change = Model.Change;
+  var tone = change?.Direction switch
+  {
+    PriceDirection.Up => "gain",
+    PriceDirection.Down => "loss",
+    _ => "text-body-secondary"
+  };
+  // The arrow repeats what the sign already says, for people who scan by shape, so screen readers skip it.
+  var arrow = change?.Direction switch
+  {
+    PriceDirection.Up => "▲",
+    PriceDirection.Down => "▼",
+    _ => null
+  };
+}
+<div class="d-flex flex-wrap align-items-baseline column-gap-3">
+  <p class="display-6 fw-semibold mb-0">
+    @Model.PriceText<span class="fs-6 fw-normal text-body-secondary ms-2">@Model.Currency</span>
+  </p>
+  @if (change is not null)
+  {
+    <p class="fs-5 fw-semibold mb-0 @tone">
+      @if (arrow is not null)
+      {
+        <span aria-hidden="true">@arrow</span>
+      }
+      @change.Text
+    </p>
+  }
+</div>
+<p class="small text-body-secondary mb-0">
+  @if (change is not null)
+  {
+    <text>Since previous close <span aria-hidden="true">&middot;</span></text>
+  }
+  Last trade @Model.AsOfText <span aria-hidden="true">&middot;</span> @Model.Provider
+</p>

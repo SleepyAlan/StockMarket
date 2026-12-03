@@ -1,0 +1,47 @@
+﻿@* Price history. 5C.2 renders the card and its controls disabled; 5C.3's script loads the bars and enables them,
+   so without JavaScript the page never shows buttons that do nothing. *@
+@{
+  (string Value, string Name)[] ranges = [("1M", "1 month"), ("3M", "3 months"), ("1Y", "1 year"), ("5Y", "5 years")];
+  (string Value, string Label)[] styles = [("line", "Line"), ("candles", "Candles")];
+}
+<section class="card" aria-labelledby="price-history-heading">
+  <div class="card-header d-flex flex-wrap align-items-center gap-2">
+    <h2 id="price-history-heading" class="h6 mb-0 me-auto">Price history</h2>
+
+    <div class="btn-group btn-group-sm" role="group" aria-label="Time range">
+      @foreach (var range in ranges)
+      {
+        var id = $"chart-range-{range.Value.ToLowerInvariant()}";
+        <input type="radio" class="btn-check" name="chart-range" id="@id" value="@range.Value"
+               autocomplete="off" checked="@(range.Value == "1M")" disabled />
+        <label class="btn btn-outline-secondary" for="@id">
+          <span aria-hidden="true">@range.Value</span><span class="visually-hidden">@range.Name</span>
+        </label>
+      }
+    </div>
+
+    <div class="btn-group btn-group-sm" role="group" aria-label="Chart style">
+      @foreach (var style in styles)
+      {
+        var id = $"chart-style-{style.Value}";
+        <input type="radio" class="btn-check" name="chart-style" id="@id" value="@style.Value"
+               autocomplete="off" checked="@(style.Value == "line")" disabled />
+        <label class="btn btn-outline-secondary" for="@id">@style.Label</label>
+      }
+    </div>
+  </div>
+
+  <div class="card-body">
+    <div class="price-chart d-flex align-items-center justify-content-center text-body-secondary small">
+      The price chart isn't available yet.
+    </div>
+  </div>
+
+  <div class="card-footer d-flex flex-wrap align-items-center justify-content-between gap-2 small text-body-secondary">
+    <span>Daily prices from Alpaca, adjusted for splits and dividends.</span>
+    <div class="form-check form-switch mb-0">
+      <input class="form-check-input" type="checkbox" role="switch" id="chart-adjusted" checked disabled />
+      <label class="form-check-label" for="chart-adjusted">Adjusted</label>
+    </div>
+  </div>
+</section>

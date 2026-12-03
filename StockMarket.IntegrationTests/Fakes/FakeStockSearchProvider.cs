@@ -19,27 +19,54 @@ public sealed class FakeStockSearchProvider : IStockSearchProvider
             : Task.FromException<IReadOnlyList<StockSearchResult>>(Failure);
 }
 
-/// <summary>In-memory listing catalogue: a symbol is verified only if the test added it.</summary>
+/// <summary>
+/// In-memory listing catalogue: a symbol is verified only if the test added it.
+/// Set <see cref="Failure"/> to make every lookup throw, as if the catalogue couldn't be loaded.
+/// </summary>
 public sealed class FakeStockListingMetadataProvider : IStockListingMetadataProvider
 {
     private readonly Dictionary<TickerSymbol, VerifiedStockListing> _listings = [];
 
-    public void Add(string symbol, ExchangeCode exchange)
+    public Exception? Failure { get; set; }
+
+    /// <param name="name">The catalogue's description, which the details page shows when there's no profile.</param>
+    public VerifiedStockListing Add(string symbol, ExchangeCode exchange, string? name = null)
     {
         var ticker = new TickerSymbol(symbol);
-        _listings[ticker] = new VerifiedStockListing(
-            new StockReference(ticker, exchange), new CurrencyCode("USD"), ticker.Value, "Fake");
+        var listing = new VerifiedStockListing(
+            new StockReference(ticker, exchange), new CurrencyCode("USD"), ticker.Value, "Fake", name);
+
+        _listings[ticker] = listing;
+        return listing;
     }
 
-    public void Clear() => _listings.Clear();
+    public void Clear()
+    {
+        _listings.Clear();
+        Failure = null;
+    }
 
     public Task<VerifiedStockListing?> ResolveAsync(
-        StockReference stock, CancellationToken cancellationToken = default) =>
-        Task.FromResult<VerifiedStockListing?>(
+        StockReference stock, CancellationToken cancellationToken = default)
+    {
+        if (Failure is not null)
+        {
+            return Task.FromException<VerifiedStockListing?>(Failure);
+        }
+
+        return Task.FromResult<VerifiedStockListing?>(
             _listings.TryGetValue(stock.Symbol, out var listing) && listing.Stock == stock ? listing : null);
+    }
 
     public Task<IReadOnlyList<VerifiedStockListing>> FindBySymbolAsync(
-        TickerSymbol symbol, CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<VerifiedStockListing>>(
+        TickerSymbol symbol, CancellationToken cancellationToken = default)
+    {
+        if (Failure is not null)
+        {
+            return Task.FromException<IReadOnlyList<VerifiedStockListing>>(Failure);
+        }
+
+        return Task.FromResult<IReadOnlyList<VerifiedStockListing>>(
             _listings.TryGetValue(symbol, out var listing) ? [listing] : []);
+    }
 }

@@ -1,0 +1,27 @@
+﻿@model StockAboutViewModel
+@* Listing and company facts as label/value rows. The mapper decides which rows exist; this only lays them out. *@
+<section class="card" aria-labelledby="about-heading">
+  <h2 id="about-heading" class="card-header h6 mb-0">About</h2>
+  <dl class="list-group list-group-flush mb-0">
+    @foreach (var row in Model.Rows)
+    {
+      <div class="list-group-item d-flex justify-content-between align-items-baseline gap-3">
+        <dt class="fw-normal text-body-secondary text-nowrap">@row.Label</dt>
+        <dd class="mb-0 text-end text-break">
+          @if (row.Url is not null)
+          {
+            <a href="@row.Url" target="_blank" rel="noopener noreferrer">@row.Value<span class="visually-hidden"> (opens in a new tab)</span></a>
+          }
+          else
+          {
+            @row.Value
+          }
+        </dd>
+      </div>
+    }
+  </dl>
+  @if (Model.Note is not null)
+  {
+    <p class="card-body border-top small text-body-secondary mb-0">@Model.Note</p>
+  }
+</section>

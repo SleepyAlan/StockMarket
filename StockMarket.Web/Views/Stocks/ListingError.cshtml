@@ -1,0 +1,33 @@
+﻿@model ListingErrorViewModel
+@{
+  ViewData["Title"] = Model.Title;
+  var notFound = Model.Kind == ListingErrorKind.NotFound;
+  if (notFound)
+  {
+    ViewData[ViewDataKeys.HideNavbarSearch] = true; // this page has its own search form
+  }
+}
+@* 404 and 503 for any page about a listing. The controller sets the status code; this keeps the visitor's context. *@
+<div class="row justify-content-center">
+  <div class="col-lg-9 col-xl-7">
+    <h1 class="h3 mb-3 text-break">@Model.Title</h1>
+
+    @if (notFound)
+    {
+      <p class="text-body-secondary mb-4">
+        Check the ticker, or search by company name. This app covers stocks and ETFs listed on @ExchangeNames.SupportedList.
+      </p>
+      @* No autofocus: screen readers should reach the heading before the field. *@
+      <partial name="_StockSearchForm" model="StockSearchFormModel.ForPage(null, null, autofocus: false)" />
+    }
+    else
+    {
+      <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0" role="alert">
+        <span>@Model.Message</span>
+        @* The current address, so a sub-page (financials, news) retries itself rather than the overview *@
+        <a class="btn btn-sm btn-outline-secondary"
+           href="@(Context.Request.PathBase + Context.Request.Path + Context.Request.QueryString)">Try again</a>
+      </div>
+    }
+  </div>
+</div>

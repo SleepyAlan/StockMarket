@@ -20,12 +20,18 @@ public sealed class StockMarketWebFactory : WebApplicationFactory<Program>
 
     public FakeStockListingMetadataProvider Listings { get; } = new();
 
+    public FakeCompanyProfileProvider Profiles { get; } = new();
+
+    public FakeQuoteProvider Quotes { get; } = new();
+
     /// <summary>Call at the start of each test: the fakes are shared by every test in the class.</summary>
     public void ResetFakes()
     {
         Search.Results = [];
         Search.Failure = null;
         Listings.Clear();
+        Profiles.Clear();
+        Quotes.Clear();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -43,11 +49,15 @@ public sealed class StockMarketWebFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
-            // RemoveAll also drops the caching decorator, so every request reaches the fakes.
+            // RemoveAll also drops the caching decorators, so every request reaches the fakes.
             services.RemoveAll<IStockSearchProvider>();
             services.RemoveAll<IStockListingMetadataProvider>();
+            services.RemoveAll<ICompanyProfileProvider>();
+            services.RemoveAll<IQuoteProvider>();
             services.AddSingleton<IStockSearchProvider>(Search);
             services.AddSingleton<IStockListingMetadataProvider>(Listings);
+            services.AddSingleton<ICompanyProfileProvider>(Profiles);
+            services.AddSingleton<IQuoteProvider>(Quotes);
         });
     }
 }
