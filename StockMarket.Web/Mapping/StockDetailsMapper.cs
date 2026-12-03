@@ -3,7 +3,6 @@ using StockMarket.Application.Features.Stocks.GetStockDetails;
 using StockMarket.Web.Models.Stocks;
 using StockMarket.Web.Presentation;
 using System.Globalization;
-using System.Text.RegularExpressions;
 
 namespace StockMarket.Web.Mapping;
 
@@ -18,7 +17,7 @@ public static class StockDetailsMapper
             Header = ToHeader(result),
             About = ToAbout(result),
             QuoteStatus = result.Quote.Status,
-            Quote = result.Quote.Status == MarketDataStatus.Loaded ? ToQuote(result) : null
+            Quote = ToQuote(result)
         };
     }
 
