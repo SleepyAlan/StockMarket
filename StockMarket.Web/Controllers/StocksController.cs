@@ -71,24 +71,24 @@ public sealed class StocksController : Controller
         if (StockRoute.TryParse(mic, symbol, out var stock))
         {
             try
-            {
+            {   // Returns null when exchange isn't supported or symbol isn't found on that exchange.
                 result = await _getStockDetails
                     .HandleAsync(new GetStockDetailsQuery(stock), cancellationToken);
             }
             catch (MarketDataUnavailableException ex)
             {
                 LogUnavailable(ex, "Get stock details");
-                var viewResult = View("ListingError", ListingErrorViewModel.Unavailable(mic, symbol, ex.Reason));
-                viewResult.StatusCode = StatusCodes.Status503ServiceUnavailable;
-                return viewResult;
+                return ListingErrorView(
+                    ListingErrorViewModel.Unavailable(mic, symbol, ex.Reason),
+                    StatusCodes.Status503ServiceUnavailable);
             }
-            
         }
+
         if (result is null)
         {
-            var viewResult = View("ListingError", ListingErrorViewModel.NotFound(mic, symbol));
-            viewResult.StatusCode = StatusCodes.Status404NotFound;
-            return viewResult;
+            return ListingErrorView(
+                ListingErrorViewModel.NotFound(mic, symbol),
+                StatusCodes.Status404NotFound);
         }
 
         if (result.Profile.Status == MarketDataStatus.Failed && result.Profile.Error is not null)
@@ -120,6 +120,13 @@ public sealed class StocksController : Controller
                 "{Operation} unavailable: {Provider} {Reason}",
                 whatOperationFailed, ex.Provider, ex.Reason);
         }
+    }
+
+    private IActionResult ListingErrorView(ListingErrorViewModel model, int statusCode)
+    {
+        var viewResult = View("ListingError", model);
+        viewResult.StatusCode = statusCode;
+        return viewResult;
     }
 
     #endregion
