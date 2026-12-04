@@ -22,7 +22,7 @@ public sealed class StockHistoryController : ControllerBase
 
     public StockHistoryController(
         GetHistoricalPricesHandler getHistoricalPrices,
-        TimeProvider timeProvider, 
+        TimeProvider timeProvider,
         ILogger<StockHistoryController> logger)
     {
         _getHistoricalPrices = getHistoricalPrices;
@@ -43,24 +43,24 @@ public sealed class StockHistoryController : ControllerBase
     /// </returns>
     [HttpGet("{mic:length(4)}/{symbol}/history")]
     public async Task<ActionResult<PriceHistoryResponse>> History(
-        string mic, 
-        string symbol, 
-        [FromQuery] PriceHistoryInput input, 
+        string mic,
+        string symbol,
+        [FromQuery] PriceHistoryInput input,
         CancellationToken cancellationToken)
     {
         if (!StockRoute.TryParse(mic, symbol, out var stock))
         {
             return NotFound();
         }
-        var (FromUtc, ToUtc) = PriceHistoryRange.For(input.Range, _timeProvider.GetUtcNow());
-        var adjustment = input.Adjusted 
+        var (fromUtc, toUtc) = PriceHistoryRange.For(input.Range, _timeProvider.GetUtcNow());
+        var adjustment = input.Adjusted
             ? PriceAdjustmentMode.SplitDividendAndSpinOffAdjusted
             : PriceAdjustmentMode.Raw;
 
         var query = new GetHistoricalPricesQuery(
             stock,
-            FromUtc,
-            ToUtc,
+            fromUtc,
+            toUtc,
             HistoricalPriceInterval.OneDay,
             adjustment);
 
@@ -74,15 +74,14 @@ public sealed class StockHistoryController : ControllerBase
         catch (MarketDataUnavailableException ex)
         {
             _logger.LogMarketDataUnavailable(ex, "Get price history");
-            var details = ex.Reason switch
-            {
-                MarketDataFailureReason.RateLimited =>
-                    "Stock data is busy right now. Wait a minute and try again.",
-                _ => "Stock data is temporarily unavailable because the market-data provider isn't responding. Try again in a minute."
-            };
             return Problem(
                 statusCode: StatusCodes.Status503ServiceUnavailable,
-                detail: details);
+                detail: ex.Reason switch
+                {
+                    MarketDataFailureReason.RateLimited =>
+                        "Stock data is busy right now. Wait a minute and try again.",
+                    _ => "Stock data is temporarily unavailable because the market-data provider isn't responding. Try again in a minute."
+                });
         }
-}
+    }
 }
