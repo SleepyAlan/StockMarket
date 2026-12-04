@@ -9,7 +9,7 @@
 /// <param name="Provider">Where the bars came from, e.g. "Alpaca"; the chart's footer note names it.</param>
 /// <param name="Bars">One bar per trading day in strictly ascending order; empty when the range has no prices.</param>
 public sealed record PriceHistoryResponse(
-    string Currency, 
+    string Currency,
     bool Adjusted,
     string Provider,
     IReadOnlyList<PriceBarResponse> Bars);
@@ -22,8 +22,8 @@ public sealed record PriceHistoryResponse(
 /// <param name="Close">The closing price, which the line chart plots.</param>
 /// <param name="Volume">Shares traded that day.</param>
 public sealed record PriceBarResponse(
-    string Time, 
-    decimal Open, 
+    string Time,
+    decimal Open,
     decimal High,
     decimal Low,
     decimal Close,

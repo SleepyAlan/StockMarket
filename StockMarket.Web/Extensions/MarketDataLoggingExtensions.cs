@@ -17,8 +17,8 @@ public static class MarketDataLoggingExtensions
     /// What was being attempted, e.g. "Get price history". It's logged as the structured <c>Operation</c> property.
     /// </param>
     public static void LogMarketDataUnavailable(
-        this ILogger logger, 
-        MarketDataUnavailableException exception, 
+        this ILogger logger,
+        MarketDataUnavailableException exception,
         string operation)
     {
         if (exception.Reason == MarketDataFailureReason.AccessDenied)
