@@ -69,7 +69,6 @@ public sealed class StockHistoryController : ControllerBase
             var series = await _getHistoricalPrices.HandleAsync(query, cancellationToken);
             if (series is null) return NotFound();
             return PriceHistoryMapper.ToResponse(series);
-
         }
         catch (MarketDataUnavailableException ex)
         {
