@@ -1,10 +1,12 @@
-﻿@* Price history. 5C.2 renders the card and its controls disabled; 5C.3's script loads the bars and enables them,
-   so without JavaScript the page never shows buttons that do nothing. *@
+﻿@model StockHeaderViewModel
+@* Price history. The controls render disabled and stock-chart.js enables them when it starts, so without JavaScript
+   the page never shows buttons that do nothing. The script fetches data-url and draws into data-chart-canvas. *@
 @{
   (string Value, string Name)[] ranges = [("1M", "1 month"), ("3M", "3 months"), ("1Y", "1 year"), ("5Y", "5 years")];
   (string Value, string Label)[] styles = [("line", "Line"), ("candles", "Candles")];
 }
-<section class="card" aria-labelledby="price-history-heading">
+<section class="card" aria-labelledby="price-history-heading" data-stock-chart
+         data-url="@Url.Action("History", "StockHistory", new { mic = Model.Mic, symbol = Model.Symbol })">
   <div class="card-header d-flex flex-wrap align-items-center gap-2">
     <h2 id="price-history-heading" class="h6 mb-0 me-auto">Price history</h2>
 
@@ -32,15 +34,24 @@
   </div>
 
   <div class="card-body">
-    <div class="price-chart d-flex align-items-center justify-content-center text-body-secondary small">
-      The price chart isn't available yet.
+    @* The status layer sits over the canvas for the spinner, the empty message and errors. z-0 gives the canvas its
+       own stacking context, so the library's layers stay underneath; pe-none leaves the mouse to the chart. *@
+    <div class="price-chart position-relative">
+      <div class="h-100 position-relative z-0" data-chart-canvas></div>
+      <div class="position-absolute top-0 start-0 w-100 h-100 z-1 pe-none d-flex align-items-center justify-content-center p-3 text-center small text-body-secondary"
+           data-chart-status aria-live="polite">
+        <noscript>Turn on JavaScript to see the price chart.</noscript>
+      </div>
     </div>
+    @* The canvas means nothing to a screen reader, so the script writes the range and closing prices here. *@
+    <p class="visually-hidden" data-chart-summary></p>
   </div>
 
   <div class="card-footer d-flex flex-wrap align-items-center justify-content-between gap-2 small text-body-secondary">
-    <span>Daily prices from Alpaca, adjusted for splits and dividends.</span>
+    <span data-chart-note>Daily prices, adjusted for splits and dividends.</span>
     <div class="form-check form-switch mb-0">
-      <input class="form-check-input" type="checkbox" role="switch" id="chart-adjusted" checked disabled />
+      <input class="form-check-input" type="checkbox" role="switch" id="chart-adjusted"
+             autocomplete="off" checked disabled />
       <label class="form-check-label" for="chart-adjusted">Adjusted</label>
     </div>
   </div>

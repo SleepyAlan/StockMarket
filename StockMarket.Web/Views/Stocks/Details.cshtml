@@ -24,7 +24,7 @@
 
     <div class="row g-4">
       <div class="col-lg-8">
-        <partial name="_PriceChartCard" />
+        <partial name="_PriceChartCard" model="Model.Header" />
       </div>
       <div class="col-lg-4">
         <partial name="_AboutCard" model="Model.About" />
@@ -32,3 +32,9 @@
     </div>
   </div>
 </div>
+
+@section Scripts {
+  @* Self-hosted through LibMan (wwwroot/lib), so the chart needs no CDN in a future Content-Security-Policy. *@
+  <script src="~/lib/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+  <script src="~/js/stock-chart.js" asp-append-version="true"></script>
+}
