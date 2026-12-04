@@ -12,10 +12,6 @@ public static class MarketFormat
     // U+2212 MINUS SIGN: as wide as "+", so signed numbers line up.
     private const string Minus = "\u2212";
 
-    // Looked up once. On Windows, .NET maps this IANA id to "Eastern Standard Time" through ICU;
-    // if it throws, the host has no time-zone data (e.g. a slim Linux image without tzdata).
-    private static readonly TimeZoneInfo Eastern = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
-
     /// <summary>"$278.85", "$1,234.50", "$0.4512". Only USD gets a symbol; the page shows the currency code beside it.</summary>
     public static string Price(Money price)
     {
@@ -76,13 +72,20 @@ public static class MarketFormat
     public static string EasternTime(DateTimeOffset instant)
     {
         // ConvertTime keeps the input's offset in play; reading instant.DateTime would drop it.
-        DateTimeOffset eastern = TimeZoneInfo.ConvertTime(instant, Eastern);
+        DateTimeOffset eastern = TimeZoneInfo.ConvertTime(instant, MarketTime.Eastern);
         return eastern.ToString("MMM d, h:mm tt 'ET'", CultureInfo.InvariantCulture);
     }
 
     /// <summary>"Dec 12, 1980".</summary>
     public static string Date(DateOnly date) =>
         date.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// "2026-11-28": the calendar date in New York, zero-padded yyyy-MM-dd, which Lightweight Charts reads as a day.
+    /// Late evening in New York is already the next day in UTC; the bar still belongs to the New York date.
+    /// </summary>
+    public static string ChartDate(DateTimeOffset instant) =>
+        MarketTime.TradingDate(instant).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     #region Helpers
 
