@@ -184,6 +184,28 @@ public sealed class MarketFormatTests
         text.Should().Be("Dec 12, 1980");
     }
 
+    [Theory]
+    [InlineData("2026-11-30T05:00:00Z", "2026-11-30")] // midnight EST, how Alpaca stamps a winter bar
+    [InlineData("2026-07-01T04:00:00Z", "2026-07-01")] // midnight EDT, a summer bar
+    public void ChartDate_AtMidnightInNewYork_IsThatDate(string instantUtc, string expected)
+    {
+        // Act
+        var text = MarketFormat.ChartDate(DateTimeOffset.Parse(instantUtc, CultureInfo.InvariantCulture));
+
+        // Assert
+        text.Should().Be(expected);
+    }
+
+    [Fact]
+    public void ChartDate_InTheEveningInNewYork_UsesTheNewYorkDate()
+    {
+        // Act: 01:00 UTC on Dec 3 is 8:00 PM on Dec 2 in New York; the UTC date would put the bar a day late
+        var text = MarketFormat.ChartDate(new DateTimeOffset(2026, 12, 3, 1, 0, 0, TimeSpan.Zero));
+
+        // Assert
+        text.Should().Be("2026-12-02");
+    }
+
     #endregion
 
     #region Culture
@@ -201,6 +223,24 @@ public sealed class MarketFormatTests
             MarketFormat.Price(Usd("1234.5")).Should().Be("$1,234.50");
             MarketFormat.EasternTime(WinterAfternoonUtc).Should().Be("Nov 28, 1:00 PM ET");
             MarketFormat.Date(new DateOnly(1980, 12, 12)).Should().Be("Dec 12, 1980");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
+    }
+
+    [Fact]
+    public void ChartDate_IgnoresACultureWithAnotherCalendar()
+    {
+        // Arrange: Thai dates use the Buddhist calendar, where 2026 is 2569
+        var original = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("th-TH");
+
+        try
+        {
+            // Act and assert
+            MarketFormat.ChartDate(new DateTimeOffset(2026, 12, 2, 17, 0, 0, TimeSpan.Zero)).Should().Be("2026-12-02");
         }
         finally
         {
