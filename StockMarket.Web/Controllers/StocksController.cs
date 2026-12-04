@@ -3,6 +3,7 @@ using StockMarket.Application.Common.Exceptions;
 using StockMarket.Application.Common.Models.MarketData;
 using StockMarket.Application.Features.Stocks.GetStockDetails;
 using StockMarket.Application.Features.Stocks.SearchStocks;
+using StockMarket.Web.Extensions;
 using StockMarket.Web.Mapping;
 using StockMarket.Web.Models.Stocks;
 
@@ -54,7 +55,7 @@ public sealed class StocksController : Controller
         }
         catch (MarketDataUnavailableException ex)
         {
-            LogUnavailable(ex, "Stock search");
+            _logger.LogMarketDataUnavailable(ex, "Stock search");
 
             // Unlike other exceptions, this one is expected to happen occasionally,
             // so we return a custom 503 Service Unavailable response.
@@ -77,7 +78,7 @@ public sealed class StocksController : Controller
             }
             catch (MarketDataUnavailableException ex)
             {
-                LogUnavailable(ex, "Get stock details");
+                _logger.LogMarketDataUnavailable(ex, "Get stock details");
                 return ListingErrorView(
                     ListingErrorViewModel.Unavailable(mic, symbol, ex.Reason),
                     StatusCodes.Status503ServiceUnavailable);
@@ -93,34 +94,18 @@ public sealed class StocksController : Controller
 
         if (result.Profile.Status == MarketDataStatus.Failed && result.Profile.Error is not null)
         {
-            LogUnavailable(result.Profile.Error, "Get company profile");
+            _logger.LogMarketDataUnavailable(result.Profile.Error, "Get company profile");
         }
 
         if (result.Quote.Status == MarketDataStatus.Failed && result.Quote.Error is not null)
         {
-            LogUnavailable(result.Quote.Error, "Get quote");
+            _logger.LogMarketDataUnavailable(result.Quote.Error, "Get quote");
         }
 
         return View(StockDetailsMapper.ToViewModel(result));
     }
 
     #region Non-action helpers
-
-    private void LogUnavailable(MarketDataUnavailableException ex, string whatOperationFailed)
-    {
-        if (ex.Reason == MarketDataFailureReason.AccessDenied)
-        {
-            _logger.LogError(ex,
-                "{Operation} failed: {Provider} rejected the credentials",
-                whatOperationFailed, ex.Provider);
-        }
-        else
-        {
-            _logger.LogWarning(ex,
-                "{Operation} unavailable: {Provider} {Reason}",
-                whatOperationFailed, ex.Provider, ex.Reason);
-        }
-    }
 
     private IActionResult ListingErrorView(ListingErrorViewModel model, int statusCode)
     {
