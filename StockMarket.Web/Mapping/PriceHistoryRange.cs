@@ -23,15 +23,15 @@ public static class PriceHistoryRange
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="range"/> isn't one of the four values.</exception>
     public static (DateTimeOffset FromUtc, DateTimeOffset ToUtc) For(string range, DateTimeOffset nowUtc)
     {   
-        int rangeMonths = range switch
+        int monthsBack = range switch
         {
-            "1M" => -1,
-            "3M" => -3,
-            "1Y" => -12,
-            "5Y" => -60,
+            "1M" => 1,
+            "3M" => 3,
+            "1Y" => 12,
+            "5Y" => 60,
             _ => throw new ArgumentOutOfRangeException(nameof(range), range, "Range must be 1M, 3M, 1Y or 5Y.")
         };
-        var fromNewYork = MarketTime.TradingDate(nowUtc).AddMonths(rangeMonths);
+        var fromNewYork = MarketTime.TradingDate(nowUtc).AddMonths(-monthsBack);
         return (MarketTime.StartOfDay(fromNewYork).ToUniversalTime(), nowUtc);
     }
 }
