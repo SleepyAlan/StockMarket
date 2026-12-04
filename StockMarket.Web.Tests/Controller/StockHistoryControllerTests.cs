@@ -23,6 +23,11 @@ public sealed class StockHistoryControllerTests
     // 01:00 UTC on Dec 3, 2026 is 8:00 PM on Dec 2 in New York (EST, UTC-5).
     private static readonly DateTimeOffset Now = new(2026, 12, 3, 1, 0, 0, TimeSpan.Zero);
 
+    // The details page's sentences (ListingErrorViewModel.Unavailable). stock-chart.js shows the detail as the whole message.
+    private const string BusyMessage = "Stock data is busy right now. Wait a minute and try again.";
+    private const string ProviderDownMessage =
+        "Stock data is temporarily unavailable because the market-data provider isn't responding. Try again in a minute.";
+
     private readonly Mock<IStockListingMetadataProvider> _listingProviderMock = new();
     private readonly Mock<IHistoricalPriceProvider> _historyProviderMock = new();
     private readonly List<HistoricalPriceRequest> _requests = [];
@@ -191,11 +196,11 @@ public sealed class StockHistoryControllerTests
     #region Provider failures
 
     [Theory]
-    [InlineData(MarketDataFailureReason.RateLimited, "busy")]
-    [InlineData(MarketDataFailureReason.Unavailable, "temporarily unavailable")]
-    [InlineData(MarketDataFailureReason.AccessDenied, "temporarily unavailable")] // visitors can't fix a bad key
+    [InlineData(MarketDataFailureReason.RateLimited, BusyMessage)]
+    [InlineData(MarketDataFailureReason.Unavailable, ProviderDownMessage)]
+    [InlineData(MarketDataFailureReason.AccessDenied, ProviderDownMessage)] // visitors can't fix a bad key
     public async Task History_WhenPricesCannotLoad_Returns503ProblemWithThePagesWording(
-        MarketDataFailureReason reason, string expectedWording)
+        MarketDataFailureReason reason, string expectedDetail)
     {
         // Arrange
         ArrangeListing();
@@ -204,8 +209,8 @@ public sealed class StockHistoryControllerTests
         // Act
         var result = await _sut.History("XNAS", "AAPL", Input(), CancellationToken.None);
 
-        // Assert
-        UnwrapProblem(result, StatusCodes.Status503ServiceUnavailable).Detail.Should().Contain(expectedWording);
+        // Assert: a full sentence, not a keyword, because visitors read it as the chart's error message
+        UnwrapProblem(result, StatusCodes.Status503ServiceUnavailable).Detail.Should().Be(expectedDetail);
     }
 
     [Fact]
