@@ -42,6 +42,22 @@ public sealed class StockDetailsPageTests : IClassFixture<StockMarketWebFactory>
     }
 
     [Fact]
+    public async Task Get_ListedStock_PointsThePriceChartAtTheHistoryApi()
+    {
+        // Arrange
+        ArrangeApple();
+
+        // Act
+        var response = await _client.GetAsync("/stocks/XNAS/AAPL");
+
+        // Assert: stock-chart.js fetches data-url, so a renamed action or route would break the chart with no test failing
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var html = await ReadDecodedAsync(response);
+        html.Should().Contain("data-url=\"/api/stocks/XNAS/AAPL/history\"");
+        html.Should().Contain("src=\"/js/stock-chart."); // a version or fingerprint follows
+    }
+
+    [Fact]
     public async Task Get_WhenQuoteFails_RendersTheRestWithAWarning()
     {
         // Arrange

@@ -24,6 +24,8 @@ public sealed class StockMarketWebFactory : WebApplicationFactory<Program>
 
     public FakeQuoteProvider Quotes { get; } = new();
 
+    public FakeHistoricalPriceProvider History { get; } = new();
+
     /// <summary>Call at the start of each test: the fakes are shared by every test in the class.</summary>
     public void ResetFakes()
     {
@@ -32,6 +34,7 @@ public sealed class StockMarketWebFactory : WebApplicationFactory<Program>
         Listings.Clear();
         Profiles.Clear();
         Quotes.Clear();
+        History.Clear();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -54,10 +57,12 @@ public sealed class StockMarketWebFactory : WebApplicationFactory<Program>
             services.RemoveAll<IStockListingMetadataProvider>();
             services.RemoveAll<ICompanyProfileProvider>();
             services.RemoveAll<IQuoteProvider>();
+            services.RemoveAll<IHistoricalPriceProvider>();
             services.AddSingleton<IStockSearchProvider>(Search);
             services.AddSingleton<IStockListingMetadataProvider>(Listings);
             services.AddSingleton<ICompanyProfileProvider>(Profiles);
             services.AddSingleton<IQuoteProvider>(Quotes);
+            services.AddSingleton<IHistoricalPriceProvider>(History);
         });
     }
 }
