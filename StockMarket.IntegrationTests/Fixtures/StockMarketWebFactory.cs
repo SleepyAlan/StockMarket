@@ -12,9 +12,11 @@ namespace StockMarket.IntegrationTests.Fixtures;
 /// <summary>
 /// Boots the real web app in memory (routing, model binding, Razor views, DI) with the market-data
 /// providers swapped for in-memory fakes, so no test calls Finnhub or Alpaca.
-/// Nothing here touches SQL Server; tests that need a database use <see cref="SqlServerFixture"/>.
+/// Nothing here touches SQL Server: <see cref="DatabaseWebFactory"/> adds one for flows that store data,
+/// and repository tests use <see cref="SqlServerFixture"/> directly.
 /// </summary>
-public sealed class StockMarketWebFactory : WebApplicationFactory<Program>
+/// <remarks>Not sealed, so <see cref="DatabaseWebFactory"/> can reuse the fakes.</remarks>
+public class StockMarketWebFactory : WebApplicationFactory<Program>
 {
     public FakeStockSearchProvider Search { get; } = new();
 

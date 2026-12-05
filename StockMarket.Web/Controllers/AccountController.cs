@@ -2,7 +2,9 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using StockMarket.Infrastructure.Identity;
+using StockMarket.Web.Extensions;
 using StockMarket.Web.Models.Account;
+using StockMarket.Web.Models.Alerts;
 
 namespace StockMarket.Web.Controllers;
 
@@ -27,25 +29,102 @@ public sealed class AccountController : Controller
     #region Login
 
     [HttpGet("login")]
-    public IActionResult Login(string? returnUrl) => throw new NotImplementedException();
+    public IActionResult Login(string? returnUrl)
+    {
+        if (User.Identity?.IsAuthenticated ?? false)
+        {
+            return RedirectToLocal(returnUrl);
+        }
+        return View(new LoginInput { ReturnUrl = returnUrl });
+    }
+
     [HttpPost("login")]
-    public Task<IActionResult> Login(LoginInput input) => throw new NotImplementedException();
+    public async Task<IActionResult> Login(LoginInput input)
+    {
+        if (!ModelState.IsValid) return View(input);
+        
+        var result = await _signInManager.PasswordSignInAsync(
+            userName: input.Email,
+            password: input.Password, 
+            isPersistent: input.RememberMe, 
+            lockoutOnFailure: true);
+
+        if (result.Succeeded) return RedirectToLocal(input.ReturnUrl);
+
+        if (result.IsLockedOut)
+        {
+            ModelState.AddModelError(string.Empty, "Too many failed attempts. Try again in a few minutes.");
+            _logger.LogWarning("User account locked out.");
+            return View(input);
+        }
+        
+        ModelState.AddModelError(string.Empty, "The email or password is incorrect.");
+        return View(input);
+    }
 
     #endregion
 
     #region Register
 
     [HttpGet("register")]
-    public IActionResult Register(string? returnUrl) => throw new NotImplementedException();
+    public IActionResult Register(string? returnUrl)
+    {
+        if (User.Identity?.IsAuthenticated ?? false)
+        {
+            return RedirectToLocal(returnUrl);
+        }
+        return View(new RegisterInput { ReturnUrl = returnUrl });
+    }
+
     [HttpPost("register")]
-    public Task<IActionResult> Register(RegisterInput input) => throw new NotImplementedException();
+    public async Task<IActionResult> Register(RegisterInput input)
+    {
+        if (!ModelState.IsValid) return View(input);
+
+        var user = new ApplicationUser
+        {
+            UserName = input.Email,
+            Email = input.Email
+        };
+
+        var result = await _userManager.CreateAsync(user, input.Password);
+
+        if (result.Succeeded)
+        {
+            _logger.LogInformation("User created a new account with password. User id: {UserId}", user.Id);
+            await _signInManager.SignInAsync(user, isPersistent: false);
+            TempData.AddAlert(AlertLevel.Success, "Account created. You're logged in.");
+            return RedirectToLocal(input.ReturnUrl);
+        }
+
+        ModelState.AddIdentityErrors(result.Errors);
+        return View(input);
+    }
 
     #endregion
 
     #region Logout
 
     [HttpPost("logout")]
-    public Task<IActionResult> Logout() => throw new NotImplementedException();
+    public async Task<IActionResult> Logout()
+    {
+        await _signInManager.SignOutAsync();
+        TempData.AddAlert(AlertLevel.Info, "You've logged out.");
+        return RedirectToAction("Index", "Home");
+    }
+
+    #endregion
+
+    #region Helpers
+
+    private IActionResult RedirectToLocal(string? returnUrl)
+    {
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+        {
+            return LocalRedirect(returnUrl);
+        }
+        return RedirectToAction("Index", "Home");
+    }
 
     #endregion
 }
