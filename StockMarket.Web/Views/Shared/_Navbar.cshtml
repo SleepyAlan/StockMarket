@@ -11,6 +11,20 @@
 
   // Pages with their own search form set this, so there are never two search boxes on screen.
   var showSearch = ViewData[ViewDataKeys.HideNavbarSearch] is not true;
+
+  // Where Log in and Register send the visitor afterwards. The account pages hand over the return URL they carry,
+  // so switching between the forms keeps it. Elsewhere it's this page, if it can be revisited: a GET, not the
+  // error page, and not the home page, which is where the visitor lands anyway.
+  string? returnUrl = null;
+  if (ViewData.TryGetValue(ViewDataKeys.ReturnUrl, out var carried))
+  {
+    returnUrl = carried as string;
+  }
+  else if (HttpMethods.IsGet(Context.Request.Method) && !IsActive("Error"))
+  {
+    var here = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}";
+    returnUrl = here == "/" ? null : here;
+  }
 }
 <nav class="navbar navbar-expand-xl bg-body-tertiary border-bottom sticky-top" aria-label="Main">
   <div class="container-fluid">
@@ -56,16 +70,18 @@
 
         @if (User.Identity?.IsAuthenticated == true)
         {
-          <ul class="navbar-nav">
+          // Identity uses the email as the user name.
+          var email = User.Identity.Name;
+
+          @* Desktop (xl and up): a dropdown keeps the bar compact *@
+          <ul class="navbar-nav d-none d-xl-flex">
             <li class="nav-item dropdown">
               <button type="button" class="nav-link dropdown-toggle d-flex align-items-center"
                       data-bs-toggle="dropdown" aria-expanded="false">
-                @* Identity uses the email as the user name; truncate so a long one can't wrap the bar *@
-                <span class="navbar-user text-truncate" title="@User.Identity.Name">@User.Identity.Name</span>
+                @* Truncated so a long email can't wrap the bar; the title shows it in full *@
+                <span class="navbar-user text-truncate" title="@email">@email</span>
               </button>
-              <ul class="dropdown-menu dropdown-menu-xl-end">
-                <li><a class="dropdown-item" asp-controller="Account" asp-action="Profile">Profile</a></li>
-                <li><hr class="dropdown-divider"></li>
+              <ul class="dropdown-menu dropdown-menu-end">
                 <li>
                   @* POST + antiforgery token (added by the form tag helper); a GET link shouldn't log anyone out *@
                   <form method="post" asp-controller="Account" asp-action="Logout">
@@ -75,12 +91,23 @@
               </ul>
             </li>
           </ul>
+
+          @* Phone menu (below xl): flat, so logging out is one tap and the whole email shows *@
+          <div class="d-xl-none border-top pt-3">
+            <p class="small text-body-secondary mb-1">Logged in as</p>
+            <p class="fw-semibold text-break mb-3">@email</p>
+            <form method="post" asp-controller="Account" asp-action="Logout" class="d-grid">
+              <button type="submit" class="btn btn-outline-secondary">Log out</button>
+            </form>
+          </div>
         }
         else
         {
           <div class="d-grid d-xl-flex gap-2">
-            <a class="btn btn-outline-secondary" asp-controller="Account" asp-action="Login">Log in</a>
-            <a class="btn btn-primary" asp-controller="Account" asp-action="Register">Register</a>
+            <a class="btn btn-outline-secondary" asp-controller="Account" asp-action="Login"
+               asp-route-returnUrl="@returnUrl">Log in</a>
+            <a class="btn btn-primary" asp-controller="Account" asp-action="Register"
+               asp-route-returnUrl="@returnUrl">Register</a>
           </div>
         }
       </div>

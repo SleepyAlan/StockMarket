@@ -1,0 +1,79 @@
+﻿@model RegisterInput
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.Extensions.Options
+@inject IOptions<IdentityOptions> IdentitySettings
+@{
+  ViewData["Title"] = "Create an account";
+  // The navbar's Log in and Register links carry this along, so switching between the forms keeps it.
+  ViewData[ViewDataKeys.ReturnUrl] = Model.ReturnUrl;
+
+  bool HasError(string key) => ViewData.ModelState[key]?.Errors.Count > 0;
+  var emailError = HasError(nameof(RegisterInput.Email));
+  var passwordError = HasError(nameof(RegisterInput.Password));
+  var confirmError = HasError(nameof(RegisterInput.ConfirmPassword));
+
+  // The first field with an error gets focus; a fresh form starts at the email.
+  var focus = emailError ? nameof(RegisterInput.Email)
+      : passwordError ? nameof(RegisterInput.Password)
+      : confirmError ? nameof(RegisterInput.ConfirmPassword)
+      : nameof(RegisterInput.Email);
+
+  // Read from Identity's options, so the hint can't drift from the rule Identity enforces.
+  var minimumLength = IdentitySettings.Value.Password.RequiredLength;
+}
+
+<section class="row justify-content-center py-lg-4" aria-labelledby="register-heading">
+  <div class="col-sm-10 col-md-7 col-lg-5 col-xl-4">
+    <div class="card">
+      <div class="card-body p-4">
+        <h1 id="register-heading" class="h3 fw-semibold mb-1">Create an account</h1>
+        <p class="text-body-secondary mb-4">An account saves your watchlists.</p>
+
+        <partial name="_FormErrors" />
+
+        @* novalidate: the server's messages are the only ones, so the browser's own bubbles never compete with them *@
+        <form method="post" asp-action="Register" novalidate>
+          <input type="hidden" asp-for="ReturnUrl" />
+
+          <div class="mb-3">
+            <label asp-for="Email" class="form-label">Email</label>
+            <input asp-for="Email" type="email" class="form-control" autocomplete="username"
+                   spellcheck="false" autocapitalize="off" autofocus="@(focus == nameof(RegisterInput.Email))"
+                   aria-invalid="@(emailError ? "true" : null)" aria-describedby="Email-error" />
+            <span asp-validation-for="Email" id="Email-error"></span>
+          </div>
+
+          <div class="mb-3">
+            <label asp-for="Password" class="form-label">Password</label>
+            <input asp-for="Password" type="password" class="form-control" autocomplete="new-password"
+                   autofocus="@(focus == nameof(RegisterInput.Password))"
+                   aria-invalid="@(passwordError ? "true" : null)" aria-describedby="Password-error Password-hint" />
+            <span asp-validation-for="Password" id="Password-error"></span>
+            <div id="Password-hint" class="form-text">
+              @* On a password error, Identity's message already states the length, so only the tip stays *@
+              @if (!passwordError)
+              {
+                <text>At least @minimumLength characters.</text>
+              }
+              Spaces are fine, so a short phrase works.
+            </div>
+          </div>
+
+          <div class="mb-4">
+            <label asp-for="ConfirmPassword" class="form-label">Confirm password</label>
+            <input asp-for="ConfirmPassword" type="password" class="form-control" autocomplete="new-password"
+                   autofocus="@(focus == nameof(RegisterInput.ConfirmPassword))"
+                   aria-invalid="@(confirmError ? "true" : null)" aria-describedby="ConfirmPassword-error" />
+            <span asp-validation-for="ConfirmPassword" id="ConfirmPassword-error"></span>
+          </div>
+
+          <button type="submit" class="btn btn-primary w-100">Create account</button>
+        </form>
+      </div>
+    </div>
+
+    <p class="text-center text-body-secondary mt-3 mb-0">
+      Already have an account? <a asp-action="Login" asp-route-returnUrl="@Model.ReturnUrl">Log in</a>
+    </p>
+  </div>
+</section>

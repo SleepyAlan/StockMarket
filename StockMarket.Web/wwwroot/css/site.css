@@ -46,7 +46,15 @@ html {
     border-color: var(--bs-danger);
 }
 
+/* Keeps the error border while the field has focus; the focus ring stays the brand colour */
+.input-validation-error:focus {
+    border-color: var(--bs-danger);
+}
+
+/* Block with a top margin: the spacing Bootstrap gives .invalid-feedback */
 .field-validation-error {
+    display: block;
+    margin-top: .25rem;
     color: var(--bs-danger);
     font-size: .875em;
 }
@@ -85,9 +93,10 @@ main:focus {
     display: none;
 }
 
-/* Bootstrap has no max-width scale; keeps a long email from wrapping the navbar */
+/* Bootstrap has no max-width scale; keeps a long email from wrapping the navbar (18rem still fits at 1200px
+   next to the search box) */
 .navbar-user {
-    max-width: 14rem;
+    max-width: 18rem;
 }
 
 /* === Stock details === */
