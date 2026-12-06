@@ -4,6 +4,7 @@ public class Watchlist
 {
     public Guid WatchlistId { get; private set; }
     public Guid UserId { get; private set; }
+    public const int NameMaxLength = 100;
     public string Name { get; private set; } = string.Empty;
     public DateTimeOffset CreatedAtUtc { get; private set; }
     private readonly List<WatchlistItem> _items = [];
@@ -22,7 +23,10 @@ public class Watchlist
 
         WatchlistId = Guid.CreateVersion7();
         UserId = userId;
-        Name = name.Trim();
+        var trimmedName = name.Trim();
+        Name = trimmedName.Length > NameMaxLength
+            ? throw new ArgumentException($"Name cannot exceed {NameMaxLength} characters.", nameof(name))
+            : trimmedName;
         CreatedAtUtc = DateTimeOffset.UtcNow;
     }
 
@@ -50,6 +54,11 @@ public class Watchlist
     public void Rename(string newName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(newName, nameof(newName));
-        Name = newName.Trim();
+        var trimmedName = newName.Trim();
+        if (trimmedName.Length > NameMaxLength)
+        {
+            throw new ArgumentException($"Name cannot exceed {NameMaxLength} characters.", nameof(newName));
+        }
+        Name = trimmedName;
     }
 }

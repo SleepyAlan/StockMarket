@@ -3,7 +3,7 @@ using StockMarket.Domain.Entities;
 
 namespace StockMarket.Domain.Tests.EntitiesTests;
 
-public class WatchListTests
+public class WatchlistTests
 {
     #region Constructor Tests
 
@@ -47,6 +47,39 @@ public class WatchListTests
         watchList.Items.Should().BeEmpty();
         watchList.WatchlistId.Should().NotBeEmpty();
         watchList.CreatedAtUtc.Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public void Constructor_GivenNameAtMaxLength_ShouldCreateWatchList()
+    {
+        // Arrange
+        var name = new string('a', Watchlist.NameMaxLength);
+        // Act
+        var watchList = new Watchlist(Guid.NewGuid(), name);
+        // Assert
+        watchList.Name.Should().Be(name);
+    }
+
+    [Fact]
+    public void Constructor_GivenMaxLengthNameWithSurroundingSpaces_ShouldTrimAndCreateWatchList()
+    {
+        // Arrange: spaces around the name don't count toward the limit
+        var name = new string('a', Watchlist.NameMaxLength);
+        // Act
+        var watchList = new Watchlist(Guid.NewGuid(), "  " + name + "  ");
+        // Assert
+        watchList.Name.Should().Be(name);
+    }
+
+    [Fact]
+    public void Constructor_GivenNameLongerThanMaxLength_ShouldThrowArgumentException()
+    {
+        // Arrange
+        var name = new string('a', Watchlist.NameMaxLength + 1);
+        // Act
+        Action act = () => new Watchlist(Guid.NewGuid(), name);
+        // Assert
+        act.Should().Throw<ArgumentException>().And.ParamName.Should().Be("name");
     }
 
     #endregion
@@ -159,6 +192,43 @@ public class WatchListTests
         Action act = () => watchList.Rename(invalidNewName!);
         // Assert
         act.Should().Throw<ArgumentException>().And.ParamName.Should().Be("newName");
+    }
+
+    [Fact]
+    public void Rename_GivenNameAtMaxLength_ShouldRenameWatchList()
+    {
+        // Arrange
+        var watchList = new Watchlist(Guid.NewGuid(), "My WatchList");
+        var newName = new string('a', Watchlist.NameMaxLength);
+        // Act
+        watchList.Rename(newName);
+        // Assert
+        watchList.Name.Should().Be(newName);
+    }
+
+    [Fact]
+    public void Rename_GivenMaxLengthNameWithSurroundingSpaces_ShouldTrimAndRename()
+    {
+        // Arrange
+        var watchList = new Watchlist(Guid.NewGuid(), "My WatchList");
+        var newName = new string('a', Watchlist.NameMaxLength);
+        // Act
+        watchList.Rename("  " + newName + "  ");
+        // Assert
+        watchList.Name.Should().Be(newName);
+    }
+
+    [Fact]
+    public void Rename_GivenNameLongerThanMaxLength_ShouldThrowArgumentExceptionAndKeepName()
+    {
+        // Arrange
+        var watchList = new Watchlist(Guid.NewGuid(), "My WatchList");
+        var newName = new string('a', Watchlist.NameMaxLength + 1);
+        // Act
+        Action act = () => watchList.Rename(newName);
+        // Assert
+        act.Should().Throw<ArgumentException>().And.ParamName.Should().Be("newName");
+        watchList.Name.Should().Be("My WatchList");
     }
 
     #endregion
