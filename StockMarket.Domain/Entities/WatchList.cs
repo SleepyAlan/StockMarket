@@ -19,14 +19,11 @@ public class Watchlist
         {
             throw new ArgumentException("User ID cannot be empty.", nameof(userId));
         }
-        ArgumentException.ThrowIfNullOrWhiteSpace(name, nameof(name));
+        var validatedName = ValidateName(name, nameof(name));
 
         WatchlistId = Guid.CreateVersion7();
         UserId = userId;
-        var trimmedName = name.Trim();
-        Name = trimmedName.Length > NameMaxLength
-            ? throw new ArgumentException($"Name cannot exceed {NameMaxLength} characters.", nameof(name))
-            : trimmedName;
+        Name = validatedName;
         CreatedAtUtc = DateTimeOffset.UtcNow;
     }
 
@@ -53,12 +50,19 @@ public class Watchlist
 
     public void Rename(string newName)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(newName, nameof(newName));
-        var trimmedName = newName.Trim();
+        var validatedName = ValidateName(newName, nameof(newName));
+        Name = validatedName;
+    }
+
+    private static string ValidateName(string name, string paramName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name, paramName);
+
+        var trimmedName = name.Trim();
         if (trimmedName.Length > NameMaxLength)
         {
-            throw new ArgumentException($"Name cannot exceed {NameMaxLength} characters.", nameof(newName));
+            throw new ArgumentException($"Name cannot exceed {NameMaxLength} characters.", paramName);
         }
-        Name = trimmedName;
+        return trimmedName;
     }
 }
