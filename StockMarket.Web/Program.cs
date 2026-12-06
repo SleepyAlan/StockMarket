@@ -38,6 +38,8 @@ try
     builder.Services
         .AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
         {
+            // Length over complexity (NIST SP 800-63B-4): at least 15 characters when a password is the only
+            // factor, and no character-class rules. The register page's hint reads RequiredLength from here.
             options.Password.RequireLowercase = false;
             options.Password.RequireUppercase = false;
             options.Password.RequireDigit = false;
@@ -45,23 +47,25 @@ try
             options.Password.RequiredLength = 15;
             options.Password.RequiredUniqueChars = 1;
 
+            // Identity's defaults, written out: five wrong passwords in a row lock the account for five minutes.
             options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
             options.Lockout.MaxFailedAccessAttempts = 5;
             options.Lockout.AllowedForNewUsers = true;
 
+            // Email confirmation is off (decision log), so a new account can sign in straight away.
             options.SignIn.RequireConfirmedEmail = false;
+            options.SignIn.RequireConfirmedAccount = false;
 
-            options.User.AllowedUserNameCharacters =
-                "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._@+!~@#$%^&*()=[]{};:,<>?";
             options.User.RequireUniqueEmail = true;
         })
         .AddEntityFrameworkStores<ApplicationDbContext>()
         .AddDefaultTokenProviders();
+    // After AddIdentity, which sets LoginPath to "/Account/Login" itself: option setups run in registration
+    // order. Signed-out visitors to [Authorize] pages are sent here with ?ReturnUrl=.
     builder.Services.ConfigureApplicationCookie(options =>
     {
         options.LoginPath = "/account/login";
     });
-
 
     var app = builder.Build();
 

@@ -9,7 +9,8 @@ public static class ViewDataKeys
     public const string HideNavbarSearch = nameof(HideNavbarSearch);
 
     /// <summary>
-    /// Represents the key used for a return URL value.
+    /// Set by the log-in and register pages to the return URL they carry, so the navbar's Log in and Register
+    /// links pass it along instead of pointing back at the account page.
     /// </summary>
     public const string ReturnUrl = nameof(ReturnUrl);
 }

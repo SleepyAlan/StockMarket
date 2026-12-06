@@ -8,6 +8,16 @@ using StockMarket.Web.Models.Alerts;
 
 namespace StockMarket.Web.Controllers;
 
+/// <summary>
+/// Registering, logging in and logging out. Shows the two forms, passes credentials to ASP.NET Core Identity,
+/// and sets or clears the sign-in cookie; Identity owns password hashing, lockout and storage.
+/// </summary>
+/// <remarks>
+/// Uses Identity's managers directly instead of an Application port: signing in writes a cookie, which is HTTP
+/// work, and the use cases only need to know who the user is, through <c>ICurrentUserService</c>.
+/// The global antiforgery filter covers every POST here. <see cref="AllowAnonymousAttribute"/> changes nothing
+/// today, but keeps the forms reachable if a fallback authorization policy is added.
+/// </remarks>
 [AllowAnonymous]
 [Route("account")]
 public sealed class AccountController : Controller
@@ -28,6 +38,11 @@ public sealed class AccountController : Controller
 
     #region Login
 
+    /// <summary>
+    /// GET /account/login: the log-in form. A visitor who is already signed in goes straight on to
+    /// <paramref name="returnUrl"/>, or home.
+    /// </summary>
+    /// <param name="returnUrl">Where to go after logging in. Only a local URL is ever followed.</param>
     [HttpGet("login")]
     public IActionResult Login(string? returnUrl)
     {
@@ -38,6 +53,16 @@ public sealed class AccountController : Controller
         return View(new LoginInput { ReturnUrl = returnUrl });
     }
 
+    /// <summary>
+    /// POST /account/login: checks the email and password with Identity. On success the sign-in cookie is set and
+    /// the visitor is redirected to the return URL, or home.
+    /// </summary>
+    /// <remarks>
+    /// The cookie is only read on the next request, so a successful sign-in always ends in a redirect.
+    /// Lockout is on: the fifth wrong password in a row locks the account for five minutes. An unknown email and a
+    /// wrong password get the same message, so the form doesn't reveal which emails have accounts.
+    /// </remarks>
+    /// <returns>A redirect when signed in; otherwise the form again with a form-level error.</returns>
     [HttpPost("login")]
     public async Task<IActionResult> Login(LoginInput input)
     {
@@ -66,6 +91,11 @@ public sealed class AccountController : Controller
 
     #region Register
 
+    /// <summary>
+    /// GET /account/register: the registration form. A visitor who is already signed in goes straight on to
+    /// <paramref name="returnUrl"/>, or home.
+    /// </summary>
+    /// <param name="returnUrl">Where to go after registering. Only a local URL is ever followed.</param>
     [HttpGet("register")]
     public IActionResult Register(string? returnUrl)
     {
@@ -76,6 +106,16 @@ public sealed class AccountController : Controller
         return View(new RegisterInput { ReturnUrl = returnUrl });
     }
 
+    /// <summary>
+    /// POST /account/register: creates the account, with the email as its user name, signs the new user in and
+    /// redirects to the return URL, or home, with a "you're logged in" alert.
+    /// </summary>
+    /// <remarks>
+    /// Identity checks the password against the policy in Program.cs and the email for duplicates;
+    /// <see cref="IdentityErrorExtensions.AddIdentityErrors"/> shows each error next to the field that caused it.
+    /// Email confirmation is off, so the new account can be used at once.
+    /// </remarks>
+    /// <returns>A redirect when the account is created; otherwise the form again with the errors.</returns>
     [HttpPost("register")]
     public async Task<IActionResult> Register(RegisterInput input)
     {
@@ -105,6 +145,10 @@ public sealed class AccountController : Controller
 
     #region Logout
 
+    /// <summary>
+    /// POST /account/logout: clears the sign-in cookie and redirects home with a confirmation. A POST with an
+    /// antiforgery token, so another site can't log a visitor out with a link or an image.
+    /// </summary>
     [HttpPost("logout")]
     public async Task<IActionResult> Logout()
     {
@@ -117,6 +161,14 @@ public sealed class AccountController : Controller
 
     #region Helpers
 
+    /// <summary>
+    /// Follows <paramref name="returnUrl"/> only when it points into this site; anything else goes home.
+    /// </summary>
+    /// <remarks>
+    /// Prevents open redirects: <c>https://evil.example</c>, <c>//evil.example</c> and
+    /// <c>/\evil.example</c> all fail <c>Url.IsLocalUrl</c>. Checking first also matters because
+    /// <see cref="ControllerBase.LocalRedirect(string)"/> throws for a URL that isn't local.
+    /// </remarks>
     private IActionResult RedirectToLocal(string? returnUrl)
     {
         if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
