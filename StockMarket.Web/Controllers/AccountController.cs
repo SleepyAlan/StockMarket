@@ -67,11 +67,11 @@ public sealed class AccountController : Controller
     public async Task<IActionResult> Login(LoginInput input)
     {
         if (!ModelState.IsValid) return View(input);
-        
+
         var result = await _signInManager.PasswordSignInAsync(
             userName: input.Email,
-            password: input.Password, 
-            isPersistent: input.RememberMe, 
+            password: input.Password,
+            isPersistent: input.RememberMe,
             lockoutOnFailure: true);
 
         if (result.Succeeded) return RedirectToLocal(input.ReturnUrl);
@@ -82,7 +82,7 @@ public sealed class AccountController : Controller
             _logger.LogWarning("User account locked out.");
             return View(input);
         }
-        
+
         ModelState.AddModelError(string.Empty, "The email or password is incorrect.");
         return View(input);
     }

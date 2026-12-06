@@ -22,7 +22,7 @@ public sealed class LoginInput
     /// <summary>The password exactly as typed. Never trimmed: spaces are legal in passphrases.</summary>
     [Required(ErrorMessage = "Enter your password.")]
     [DataType(DataType.Password)]
-    public string Password { get; set; } = null!;
+    public string Password { get; set; } = string.Empty;
 
     /// <summary>When ticked, the sign-in cookie outlives the browser session (a persistent cookie).</summary>
     [Display(Name = "Remember me")]

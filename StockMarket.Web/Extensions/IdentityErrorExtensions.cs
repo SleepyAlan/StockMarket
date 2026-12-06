@@ -57,7 +57,7 @@ public static class IdentityErrorExtensions
         nameof(IdentityErrorDescriber.InvalidUserName) or nameof(IdentityErrorDescriber.InvalidEmail) =>
             (nameof(RegisterInput.Email), "Enter a valid email address."),
 
-        var code when code.StartsWith("Password", StringComparison.OrdinalIgnoreCase) =>
+        var code when code.StartsWith("Password", StringComparison.Ordinal) =>
             (nameof(RegisterInput.Password), error.Description),
 
         _ => ("", error.Description)
