@@ -2,9 +2,9 @@
 
 public class Watchlist
 {
+    public const int NameMaxLength = 100;
     public Guid WatchlistId { get; private set; }
     public Guid UserId { get; private set; }
-    public const int NameMaxLength = 100;
     public string Name { get; private set; } = string.Empty;
     public DateTimeOffset CreatedAtUtc { get; private set; }
     private readonly List<WatchlistItem> _items = [];
