@@ -16,7 +16,7 @@ public sealed class WatchlistConfiguration : IEntityTypeConfiguration<Watchlist>
 
         builder.Property(x => x.Name)
             .IsRequired()
-            .HasMaxLength(100);
+            .HasMaxLength(Watchlist.NameMaxLength);
 
         builder.HasOne<ApplicationUser>()
             .WithMany()
