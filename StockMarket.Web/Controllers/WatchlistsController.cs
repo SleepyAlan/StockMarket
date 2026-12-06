@@ -28,7 +28,7 @@ public sealed class WatchlistsController : Controller
     [HttpGet("")]
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
-        return await CreateIndexView(new CreateWatchlistInput(), cancellationToken);
+        return await IndexViewAsync(new CreateWatchlistInput(), cancellationToken);
     }
 
     [HttpPost("")]
@@ -51,10 +51,10 @@ public sealed class WatchlistsController : Controller
             }
         }
 
-        return await CreateIndexView(newWatchlist, cancellationToken);
+        return await IndexViewAsync(newWatchlist, cancellationToken);
     }
 
-    private async Task<IActionResult> CreateIndexView(CreateWatchlistInput newWatchlist, CancellationToken cancellationToken)
+    private async Task<IActionResult> IndexViewAsync(CreateWatchlistInput newWatchlist, CancellationToken cancellationToken)
     {
         var model = WatchlistMapper.ToIndexViewModel(
                 await _getWatchlists.HandleAsync(new GetWatchlistsQuery(), cancellationToken),
