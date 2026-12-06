@@ -39,7 +39,7 @@ public sealed class WatchlistsController : Controller
         {
             try
             {
-                Guid newWatchListId = await _createWatchlist
+                await _createWatchlist
                     .HandleAsync(new CreateWatchlistCommand(newWatchlist.Name), cancellationToken);
                 TempData.AddAlert(AlertLevel.Success, $"Watchlist “{newWatchlist.Name}” created.");
                 return RedirectToAction(nameof(Index));
