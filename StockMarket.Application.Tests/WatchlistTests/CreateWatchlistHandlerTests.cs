@@ -2,6 +2,7 @@
 using Moq;
 using StockMarket.Application.Abstractions.Identity;
 using StockMarket.Application.Abstractions.Persistence;
+using StockMarket.Application.Common.Exceptions;
 using StockMarket.Application.Features.Watchlists.CreateWatchlist;
 using StockMarket.Domain.Entities;
 
@@ -53,7 +54,7 @@ public class CreateWatchlistHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_WhenWatchlistNameAlreadyExists_ThrowsInvalidOperationException()
+    public async Task HandleAsync_WhenWatchlistNameAlreadyExists_ThrowsDuplicateWatchlistNameException()
     {
         // Arrange
         var userId = Guid.NewGuid();
@@ -67,7 +68,64 @@ public class CreateWatchlistHandlerTests
         var action = () => _sut.HandleAsync(command, CancellationToken.None);
 
         // Assert
-        await action.Should().ThrowAsync<InvalidOperationException>();
+        (await action.Should().ThrowAsync<DuplicateWatchlistNameException>())
+            .Which.Name.Should().Be("My Watchlist");
+        _repositoryMock.Verify(x => x.AddAsync(It.IsAny<Watchlist>(), It.IsAny<CancellationToken>()), Times.Never);
+        _unitOfWorkMock.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenNameHasSurroundingSpaces_ChecksTrimmedName()
+    {
+        // Arrange: the entity stores "My Watchlist", so that's the name to look for
+        var userId = Guid.NewGuid();
+        var command = new CreateWatchlistCommand("  My Watchlist  ");
+        _currentUserMock.Setup(x => x.UserId).Returns(userId);
+
+        // Act
+        await _sut.HandleAsync(command, CancellationToken.None);
+
+        // Assert
+        _repositoryMock.Verify(
+            x => x.WatchlistExistsByNameAsync(userId, "My Watchlist", It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenPaddedNameIsTaken_ThrowsWithTheTrimmedName()
+    {
+        // Arrange: checking the untrimmed name would miss this duplicate, and the unique index would fail at save
+        var userId = Guid.NewGuid();
+        var command = new CreateWatchlistCommand("  My Watchlist");
+        _currentUserMock.Setup(x => x.UserId).Returns(userId);
+        _repositoryMock
+            .Setup(x => x.WatchlistExistsByNameAsync(userId, "My Watchlist", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        // Act
+        var action = () => _sut.HandleAsync(command, CancellationToken.None);
+
+        // Assert
+        (await action.Should().ThrowAsync<DuplicateWatchlistNameException>())
+            .Which.Name.Should().Be("My Watchlist");
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenNameIsTooLong_ThrowsBeforeAskingTheRepository()
+    {
+        // Arrange: the entity is built, and checks the name, before the database is asked about duplicates
+        var userId = Guid.NewGuid();
+        var command = new CreateWatchlistCommand(new string('a', Watchlist.NameMaxLength + 1));
+        _currentUserMock.Setup(x => x.UserId).Returns(userId);
+
+        // Act
+        var action = () => _sut.HandleAsync(command, CancellationToken.None);
+
+        // Assert
+        await action.Should().ThrowAsync<ArgumentException>().WithParameterName("name");
+        _repositoryMock.Verify(
+            x => x.WatchlistExistsByNameAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]

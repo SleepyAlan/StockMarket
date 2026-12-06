@@ -1,5 +1,6 @@
 ﻿using StockMarket.Application.Abstractions.Identity;
 using StockMarket.Application.Abstractions.Persistence;
+using StockMarket.Application.Common.Exceptions;
 using StockMarket.Domain.Entities;
 
 namespace StockMarket.Application.Features.Watchlists.CreateWatchlist;
@@ -32,11 +33,10 @@ public sealed class CreateWatchlistHandler
         var watchlist = new Watchlist(userId, command.Name);
 
         bool exists = await _repository
-            .WatchlistExistsByNameAsync(userId, command.Name, cancellationToken);
+            .WatchlistExistsByNameAsync(userId, watchlist.Name, cancellationToken);
         if (exists)
         {
-            throw new InvalidOperationException(
-                $"A watchlist with the name '{command.Name}' already exists.");
+            throw new DuplicateWatchlistNameException(watchlist.Name);
         }
 
         await _repository.AddAsync(watchlist, cancellationToken);
