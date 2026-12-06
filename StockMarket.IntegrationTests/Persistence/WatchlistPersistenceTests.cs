@@ -3,6 +3,7 @@ using StockMarket.Application.Abstractions.Persistence;
 using StockMarket.Domain.Entities;
 using StockMarket.Domain.ValueObjects;
 using StockMarket.Infrastructure.Identity;
+using StockMarket.Infrastructure.Persistence.Queries;
 using StockMarket.Infrastructure.Persistence.Repositories;
 using StockMarket.IntegrationTests.Fixtures;
 
@@ -602,6 +603,132 @@ public sealed class WatchlistPersistenceTests :
                 () => actual.AddStock(listing1.StockListingId));
         }
     }
+
+    #endregion
+
+    #region Queries GetByUserIdAsync Tests
+
+    [Fact]
+    public async Task GetByUserIdAsync_ReturnsOnlyThatUsersWatchlists()
+    {
+        // Arrange
+        Guid ownerId = Guid.CreateVersion7();
+        Guid otherUserId = Guid.CreateVersion7();
+        var ownersWatchlist = new Watchlist(ownerId, "Tech Stocks");
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Users.AddRange(NewUser(ownerId), NewUser(otherUserId));
+            db.Watchlists.AddRange(ownersWatchlist, new Watchlist(otherUserId, "Energy"));
+            await db.SaveChangesAsync();
+        }
+
+        // Act
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var actual = await new WatchlistQueries(db).GetByUserIdAsync(ownerId);
+
+            // Assert
+            var summary = Assert.Single(actual);
+            Assert.Equal(ownersWatchlist.WatchlistId, summary.Id);
+            Assert.Equal("Tech Stocks", summary.Name);
+            Assert.Equal(0, summary.StockCount);
+        }
+    }
+
+    [Fact]
+    public async Task GetByUserIdAsync_SortsByNameIgnoringCase()
+    {
+        // Arrange: in ordinal order "Date" would come before "banana"
+        Guid userId = Guid.CreateVersion7();
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Users.Add(NewUser(userId));
+            foreach (var name in new[] { "banana", "Date", "Apple", "cherry" })
+            {
+                db.Watchlists.Add(new Watchlist(userId, name));
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        // Act
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var actual = await new WatchlistQueries(db).GetByUserIdAsync(userId);
+
+            // Assert
+            Assert.Equal(new[] { "Apple", "banana", "cherry", "Date" }, actual.Select(summary => summary.Name));
+        }
+    }
+
+    [Fact]
+    public async Task GetByUserIdAsync_CountsTheStocksInEachWatchlist()
+    {
+        // Arrange
+        Guid userId = Guid.CreateVersion7();
+        var microsoft = new Company("Microsoft Corporation", "US");
+        var apple = new Company("Apple Inc.", "US");
+        var msft = new StockListing(
+            microsoft.CompanyId, new TickerSymbol("MSFT"), new ExchangeCode("XNAS"), new CurrencyCode("USD"));
+        var aapl = new StockListing(
+            apple.CompanyId, new TickerSymbol("AAPL"), new ExchangeCode("XNAS"), new CurrencyCode("USD"));
+
+        var tech = new Watchlist(userId, "Tech");
+        tech.AddStock(msft.StockListingId);
+        tech.AddStock(aapl.StockListingId);
+        var empty = new Watchlist(userId, "Empty");
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Users.Add(NewUser(userId));
+            db.Companies.AddRange(microsoft, apple);
+            db.StockListings.AddRange(msft, aapl);
+            db.Watchlists.AddRange(tech, empty);
+            await db.SaveChangesAsync();
+        }
+
+        // Act
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var actual = await new WatchlistQueries(db).GetByUserIdAsync(userId);
+
+            // Assert
+            Assert.Equal(
+                new[] { ("Empty", 0), ("Tech", 2) },
+                actual.Select(summary => (summary.Name, summary.StockCount)));
+        }
+    }
+
+    [Fact]
+    public async Task GetByUserIdAsync_WhenUserHasNoWatchlists_ReturnsEmptyList()
+    {
+        // Arrange
+        Guid userId = Guid.CreateVersion7();
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Users.Add(NewUser(userId));
+            await db.SaveChangesAsync();
+        }
+
+        // Act
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var actual = await new WatchlistQueries(db).GetByUserIdAsync(userId);
+
+            // Assert
+            Assert.Empty(actual);
+        }
+    }
+
+    private static ApplicationUser NewUser(Guid id) => new()
+    {
+        Id = id,
+        UserName = $"user-{id:N}",
+        NormalizedUserName = $"USER-{id:N}".ToUpperInvariant()
+    };
 
     #endregion
 

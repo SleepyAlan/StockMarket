@@ -18,8 +18,8 @@ public sealed class WatchlistQueries : IWatchlistQueries
         return await _db.Watchlists
             .AsNoTracking()
             .Where(x => x.UserId == userId)
-            .Select(x => new WatchlistSummary(x.WatchlistId, x.Name, x.Items.Count, x.CreatedAtUtc))
             .OrderBy(x => x.Name)
+            .Select(x => new WatchlistSummary(x.WatchlistId, x.Name, x.Items.Count, x.CreatedAtUtc))
             .ToListAsync(cancellationToken);
     }
 }
