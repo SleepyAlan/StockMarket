@@ -12,5 +12,6 @@ public sealed class CreateWatchlistInput
         get;
         set => field = value is null
             ? string.Empty
-            : value.Trim(); } = string.Empty;
+            : value.Trim();
+    } = string.Empty;
 }
