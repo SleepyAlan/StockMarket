@@ -6,6 +6,7 @@ using StockMarket.Application.Features.Stocks.SearchStocks;
 using StockMarket.Application.Features.Watchlists.AddStockToWatchlist;
 using StockMarket.Application.Features.Watchlists.CreateWatchlist;
 using StockMarket.Application.Features.Watchlists.GetWatchlists;
+using StockMarket.Application.Features.Watchlists.GetWatchlistDetails;
 using StockMarket.Application.Features.Watchlists.RemoveStockFromWatchlist;
 
 namespace StockMarket.Application;
@@ -18,7 +19,8 @@ public static class DependencyInjection
             .AddScoped<SearchStocksHandler>()
             .AddScoped<GetStockDetailsHandler>()
             .AddScoped<GetHistoricalPricesHandler>()
-            .AddScoped<GetWatchlistsHandler>();
+            .AddScoped<GetWatchlistsHandler>()
+            .AddScoped<GetWatchlistDetailsHandler>();
 
         services // Commands
             .AddScoped<CreateWatchlistHandler>()

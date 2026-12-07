@@ -779,7 +779,7 @@ public sealed class WatchlistPersistenceTests :
         // Arrange: added out of order, with "ABC" listed on two exchanges
         Guid userId = Guid.CreateVersion7();
         var company = new Company("Test Holdings", "US");
-        var listings = new[] { (Symbol: "MSFT", Mic: "XNAS"), ("ABC", "XNYS"), ("AAPL", "XNAS"), ("ABC", "XNAS") }
+        var listings = new (string Symbol, string Mic)[] { (Symbol: "MSFT", Mic: "XNAS"), ("ABC", "XNYS"), ("AAPL", "XNAS"), ("ABC", "XNAS") }
             .Select(x => new StockListing(
                 company.CompanyId, new TickerSymbol(x.Symbol), new ExchangeCode(x.Mic), new CurrencyCode("USD")))
             .ToList();
