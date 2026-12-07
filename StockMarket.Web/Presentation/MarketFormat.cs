@@ -81,6 +81,13 @@ public static class MarketFormat
         date.ToString("MMM d, yyyy", CultureInfo.InvariantCulture);
 
     /// <summary>
+    /// "Dec 5, 2026": the calendar date in New York at <paramref name="instant"/>, as <see cref="Date"/> writes it, for
+    /// things users do, such as adding a stock to a watchlist. 11:30 PM on Dec 5 in New York is already Dec 6 in UTC;
+    /// this still says Dec 5.
+    /// </summary>
+    public static string EasternDate(DateTimeOffset instant) => Date(MarketTime.TradingDate(instant));
+
+    /// <summary>
     /// "2026-11-28": the calendar date in New York, zero-padded yyyy-MM-dd, which Lightweight Charts reads as a day.
     /// Late evening in New York is already the next day in UTC; the bar still belongs to the New York date.
     /// </summary>

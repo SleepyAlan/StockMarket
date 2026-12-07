@@ -1,0 +1,44 @@
+﻿@model WatchlistDetailsViewModel
+@{
+  ViewData["Title"] = Model.Name;
+}
+@* Stored data only, no quotes: the page still works when the market-data provider is down *@
+<div class="row justify-content-center">
+  <div class="col-lg-9 col-xl-7">
+    <a class="icon-link small mb-2" asp-action="Index">
+      <svg class="bi" width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+      Watchlists
+    </a>
+    <h1 class="h3 mb-4 text-break">@Model.Name</h1>
+
+    @if (Model.Stocks.Count == 0)
+    {
+      <p class="text-body-secondary mb-3">This watchlist has no stocks yet.</p>
+      @* A button, because on phones the navbar's search box is inside the menu *@
+      <a class="btn btn-outline-secondary" asp-controller="Stocks" asp-action="Index">Search stocks</a>
+    }
+    else
+    {
+      @* The search results' row: the whole row is one link to the stock's page *@
+      <div class="list-group">
+        @foreach (var stock in Model.Stocks)
+        {
+          <a class="list-group-item list-group-item-action py-3"
+             asp-controller="Stocks" asp-action="Details" asp-route-mic="@stock.Mic" asp-route-symbol="@stock.Symbol">
+            <div class="row align-items-center g-2">
+              <div class="col-3 col-sm-2 fw-semibold text-break">@stock.Symbol</div>
+
+              @* overflow-hidden lets this column shrink, so a long name truncates instead of widening the row *@
+              <div class="col overflow-hidden">
+                <div class="text-truncate" title="@stock.CompanyName">@stock.CompanyName</div>
+                <div class="small text-body-secondary">Added @stock.AddedOn</div>
+              </div>
+              <div class="col-auto small text-body-secondary">@stock.ExchangeName</div>
+            </div>
+          </a>
+        }
+      </div>
+    }
+  </div>
+</div>
