@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Mvc;
 using StockMarket.Application.Common.Exceptions;
 using StockMarket.Application.Features.Watchlists.CreateWatchlist;
+using StockMarket.Application.Features.Watchlists.GetWatchlistDetails;
 using StockMarket.Application.Features.Watchlists.GetWatchlists;
 using StockMarket.Web.Extensions;
 using StockMarket.Web.Mapping;
@@ -16,13 +17,16 @@ public sealed class WatchlistsController : Controller
 {
     private readonly GetWatchlistsHandler _getWatchlists;
     private readonly CreateWatchlistHandler _createWatchlist;
+    private readonly GetWatchlistDetailsHandler _getWatchlistsDetails;
 
     public WatchlistsController(
         GetWatchlistsHandler getWatchlists,
-        CreateWatchlistHandler createWatchlist)
+        CreateWatchlistHandler createWatchlist,
+        GetWatchlistDetailsHandler getWatchlistDetails)
     {
         _getWatchlists = getWatchlists;
         _createWatchlist = createWatchlist;
+        _getWatchlistsDetails = getWatchlistDetails;
     }
 
     [HttpGet("")]
@@ -52,6 +56,22 @@ public sealed class WatchlistsController : Controller
         }
 
         return await IndexViewAsync(newWatchlist, cancellationToken);
+    }
+
+    [HttpGet("{id:guid}")]
+    public async Task<IActionResult> Details(Guid id, CancellationToken cancellationToken)
+    {
+
+        var details = await _getWatchlistsDetails
+            .HandleAsync(new GetWatchlistDetailsQuery(id), cancellationToken);
+
+        if (details is null)
+        {
+            return NotFound();
+        }
+
+        var model = WatchlistMapper.ToDetailsViewModel(details);
+        return View(nameof(Details), model);
     }
 
     private async Task<IActionResult> IndexViewAsync(CreateWatchlistInput newWatchlist, CancellationToken cancellationToken)
