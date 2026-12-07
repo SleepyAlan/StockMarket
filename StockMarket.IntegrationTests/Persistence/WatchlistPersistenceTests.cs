@@ -732,4 +732,158 @@ public sealed class WatchlistPersistenceTests :
 
     #endregion
 
+    #region Queries GetDetailsAsync Tests
+
+    [Fact]
+    public async Task GetDetailsAsync_ReturnsTheNameAndEachStockWithItsCompanyAndAddedDate()
+    {
+        // Arrange
+        Guid userId = Guid.CreateVersion7();
+        var company = new Company("Microsoft Corporation", "US");
+        var listing = new StockListing(
+            company.CompanyId, new TickerSymbol("MSFT"), new ExchangeCode("XNAS"), new CurrencyCode("USD"));
+        var watchlist = new Watchlist(userId, "Tech");
+        watchlist.AddStock(listing.StockListingId);
+        var addedAtUtc = watchlist.Items.Single().AddedAtUtc;
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Users.Add(NewUser(userId));
+            db.Companies.Add(company);
+            db.StockListings.Add(listing);
+            db.Watchlists.Add(watchlist);
+            await db.SaveChangesAsync();
+        }
+
+        // Act
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var actual = await new WatchlistQueries(db).GetDetailsAsync(userId, watchlist.WatchlistId);
+
+            // Assert
+            Assert.NotNull(actual);
+            Assert.Equal(watchlist.WatchlistId, actual.Id);
+            Assert.Equal("Tech", actual.Name);
+            var stock = Assert.Single(actual.Stocks);
+            Assert.Equal(listing.StockListingId, stock.StockListingId);
+            Assert.Equal(new TickerSymbol("MSFT"), stock.Symbol);
+            Assert.Equal(new ExchangeCode("XNAS"), stock.Exchange);
+            Assert.Equal("Microsoft Corporation", stock.CompanyName);
+            Assert.Equal(addedAtUtc, stock.AddedAtUtc);
+        }
+    }
+
+    [Fact]
+    public async Task GetDetailsAsync_OrdersStocksBySymbolThenExchange()
+    {
+        // Arrange: added out of order, with "ABC" listed on two exchanges
+        Guid userId = Guid.CreateVersion7();
+        var company = new Company("Test Holdings", "US");
+        var listings = new[] { (Symbol: "MSFT", Mic: "XNAS"), ("ABC", "XNYS"), ("AAPL", "XNAS"), ("ABC", "XNAS") }
+            .Select(x => new StockListing(
+                company.CompanyId, new TickerSymbol(x.Symbol), new ExchangeCode(x.Mic), new CurrencyCode("USD")))
+            .ToList();
+        var watchlist = new Watchlist(userId, "Tech");
+        foreach (var listing in listings)
+        {
+            watchlist.AddStock(listing.StockListingId);
+        }
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Users.Add(NewUser(userId));
+            db.Companies.Add(company);
+            db.StockListings.AddRange(listings);
+            db.Watchlists.Add(watchlist);
+            await db.SaveChangesAsync();
+        }
+
+        // Act
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var actual = await new WatchlistQueries(db).GetDetailsAsync(userId, watchlist.WatchlistId);
+
+            // Assert
+            Assert.NotNull(actual);
+            Assert.Equal(
+                new[] { ("AAPL", "XNAS"), ("ABC", "XNAS"), ("ABC", "XNYS"), ("MSFT", "XNAS") },
+                actual.Stocks.Select(stock => (stock.Symbol.Value, stock.Exchange.Value)));
+        }
+    }
+
+    [Fact]
+    public async Task GetDetailsAsync_ForAnotherUsersWatchlist_ReturnsNull()
+    {
+        // Arrange
+        Guid ownerId = Guid.CreateVersion7();
+        Guid otherUserId = Guid.CreateVersion7();
+        var watchlist = new Watchlist(ownerId, "Tech");
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Users.AddRange(NewUser(ownerId), NewUser(otherUserId));
+            db.Watchlists.Add(watchlist);
+            await db.SaveChangesAsync();
+        }
+
+        // Act
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var actual = await new WatchlistQueries(db).GetDetailsAsync(otherUserId, watchlist.WatchlistId);
+
+            // Assert
+            Assert.Null(actual);
+        }
+    }
+
+    [Fact]
+    public async Task GetDetailsAsync_ForAnUnknownId_ReturnsNull()
+    {
+        // Arrange
+        Guid userId = Guid.CreateVersion7();
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Users.Add(NewUser(userId));
+            await db.SaveChangesAsync();
+        }
+
+        // Act
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var actual = await new WatchlistQueries(db).GetDetailsAsync(userId, Guid.CreateVersion7());
+
+            // Assert
+            Assert.Null(actual);
+        }
+    }
+
+    [Fact]
+    public async Task GetDetailsAsync_ForAWatchlistWithNoStocks_ReturnsAnEmptyList()
+    {
+        // Arrange: an empty list, not null, which would turn "no stocks yet" into a 404
+        Guid userId = Guid.CreateVersion7();
+        var watchlist = new Watchlist(userId, "Tech");
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Users.Add(NewUser(userId));
+            db.Watchlists.Add(watchlist);
+            await db.SaveChangesAsync();
+        }
+
+        // Act
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var actual = await new WatchlistQueries(db).GetDetailsAsync(userId, watchlist.WatchlistId);
+
+            // Assert
+            Assert.NotNull(actual);
+            Assert.Equal("Tech", actual.Name);
+            Assert.Empty(actual.Stocks);
+        }
+    }
+
+    #endregion
+
 }

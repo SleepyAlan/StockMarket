@@ -184,6 +184,40 @@ public sealed class MarketFormatTests
         text.Should().Be("Dec 12, 1980");
     }
 
+    [Fact]
+    public void EasternDate_ShowsTheDateInNewYork()
+    {
+        // Act
+        var text = MarketFormat.EasternDate(WinterAfternoonUtc);
+
+        // Assert
+        text.Should().Be("Nov 28, 2026");
+    }
+
+    [Theory]
+    [InlineData("2026-12-06T04:30:00Z", "Dec 5, 2026")] // 11:30 PM EST on Dec 5; the UTC date is already Dec 6
+    [InlineData("2026-12-06T05:00:00Z", "Dec 6, 2026")] // midnight EST
+    [InlineData("2026-07-04T03:59:00Z", "Jul 3, 2026")] // 11:59 PM EDT on Jul 3
+    [InlineData("2026-07-04T04:00:00Z", "Jul 4, 2026")] // midnight EDT
+    public void EasternDate_AroundMidnightInNewYork_FollowsNewYork(string instantUtc, string expected)
+    {
+        // Act
+        var text = MarketFormat.EasternDate(DateTimeOffset.Parse(instantUtc, CultureInfo.InvariantCulture));
+
+        // Assert
+        text.Should().Be(expected);
+    }
+
+    [Fact]
+    public void EasternDate_WithANonUtcOffset_UsesTheSameInstant()
+    {
+        // Act: 10:30 PM on Dec 5 in Edmonton (UTC-7) is 12:30 AM on Dec 6 in New York
+        var text = MarketFormat.EasternDate(new DateTimeOffset(2026, 12, 5, 22, 30, 0, TimeSpan.FromHours(-7)));
+
+        // Assert
+        text.Should().Be("Dec 6, 2026");
+    }
+
     [Theory]
     [InlineData("2026-11-30T05:00:00Z", "2026-11-30")] // midnight EST, how Alpaca stamps a winter bar
     [InlineData("2026-07-01T04:00:00Z", "2026-07-01")] // midnight EDT, a summer bar
@@ -223,6 +257,7 @@ public sealed class MarketFormatTests
             MarketFormat.Price(Usd("1234.5")).Should().Be("$1,234.50");
             MarketFormat.EasternTime(WinterAfternoonUtc).Should().Be("Nov 28, 1:00 PM ET");
             MarketFormat.Date(new DateOnly(1980, 12, 12)).Should().Be("Dec 12, 1980");
+            MarketFormat.EasternDate(WinterAfternoonUtc).Should().Be("Nov 28, 2026");
         }
         finally
         {

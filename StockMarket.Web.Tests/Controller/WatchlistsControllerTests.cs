@@ -8,8 +8,10 @@ using StockMarket.Application.Abstractions.Identity;
 using StockMarket.Application.Abstractions.Persistence;
 using StockMarket.Application.Common.Models.Watchlists;
 using StockMarket.Application.Features.Watchlists.CreateWatchlist;
+using StockMarket.Application.Features.Watchlists.GetWatchlistDetails;
 using StockMarket.Application.Features.Watchlists.GetWatchlists;
 using StockMarket.Domain.Entities;
+using StockMarket.Domain.ValueObjects;
 using StockMarket.Web.Controllers;
 using StockMarket.Web.Extensions;
 using StockMarket.Web.Models.Alerts;
@@ -39,8 +41,9 @@ public sealed class WatchlistsControllerTests
         var getWatchlists = new GetWatchlistsHandler(_queriesMock.Object, _currentUserMock.Object);
         var createWatchlist = new CreateWatchlistHandler(
             _repositoryMock.Object, _unitOfWorkMock.Object, _currentUserMock.Object);
+        var getWatchlistDetails = new GetWatchlistDetailsHandler(_queriesMock.Object, _currentUserMock.Object);
 
-        _sut = new WatchlistsController(getWatchlists, createWatchlist)
+        _sut = new WatchlistsController(getWatchlists, createWatchlist, getWatchlistDetails)
         {
             // Alerts go into TempData; the provider only matters when a real request saves them.
             TempData = new TempDataDictionary(new DefaultHttpContext(), Mock.Of<ITempDataProvider>())
@@ -192,6 +195,59 @@ public sealed class WatchlistsControllerTests
 
         // Assert
         await act.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    #endregion
+
+    #region Details
+
+    [Fact]
+    public async Task Details_ForTheUsersWatchlist_ShowsIt()
+    {
+        // Arrange
+        var watchlistId = Guid.NewGuid();
+        var stock = new WatchlistStock(Guid.NewGuid(), new TickerSymbol("MSFT"), new ExchangeCode("XNAS"),
+            "Microsoft Corporation", new DateTimeOffset(2026, 11, 28, 18, 0, 0, TimeSpan.Zero));
+        _queriesMock
+            .Setup(x => x.GetDetailsAsync(_userId, watchlistId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new WatchlistDetails(watchlistId, "Tech", [stock]));
+
+        // Act
+        var result = await _sut.Details(watchlistId, CancellationToken.None);
+
+        // Assert
+        var view = result.Should().BeOfType<ViewResult>().Subject;
+        (view.ViewName ?? "Details").Should().Be("Details"); // null means the action's own name
+        view.StatusCode.Should().BeNull(); // 200
+        var model = view.Model.Should().BeOfType<WatchlistDetailsViewModel>().Subject;
+        model.Name.Should().Be("Tech");
+        model.Stocks.Should().ContainSingle().Which.Symbol.Should().Be("MSFT");
+    }
+
+    [Fact]
+    public async Task Details_WhenTheQueryFindsNothing_ReturnsNotFound()
+    {
+        // Arrange: an unknown id and someone else's watchlist both come back null, the mock's default
+
+        // Act
+        var result = await _sut.Details(Guid.NewGuid(), CancellationToken.None);
+
+        // Assert: an empty 404, which the status-code page turns into "Page not found"
+        result.Should().BeOfType<NotFoundResult>();
+    }
+
+    [Fact]
+    public async Task Details_PassesCancellationTokenToTheQuery()
+    {
+        // Arrange
+        using var cts = new CancellationTokenSource();
+        var watchlistId = Guid.NewGuid();
+
+        // Act
+        await _sut.Details(watchlistId, cts.Token);
+
+        // Assert
+        _queriesMock.Verify(x => x.GetDetailsAsync(_userId, watchlistId, cts.Token), Times.Once);
     }
 
     #endregion
