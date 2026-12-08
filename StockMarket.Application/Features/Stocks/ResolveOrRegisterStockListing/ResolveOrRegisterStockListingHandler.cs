@@ -1,5 +1,7 @@
 ﻿using StockMarket.Application.Abstractions.Persistence;
 using StockMarket.Application.Abstractions.StockMarketData;
+using StockMarket.Application.Common.Exceptions;
+using StockMarket.Application.Common.Models;
 using StockMarket.Domain.Entities;
 
 namespace StockMarket.Application.Features.Stocks.ResolveOrRegisterStockListing;
@@ -31,6 +33,11 @@ public sealed class ResolveOrRegisterStockListingHandler
         ArgumentNullException.ThrowIfNull(command.Stock.Symbol);
         ArgumentNullException.ThrowIfNull(command.Stock.Exchange);
 
+        if (!SupportedExchanges.IsSupported(command.Stock.Exchange))
+        {
+            throw new StockListingNotFoundException(command.Stock);
+        }
+
         var stock = command.Stock;
 
         var existingId = await _repository
@@ -44,7 +51,7 @@ public sealed class ResolveOrRegisterStockListingHandler
         // Resolve the stock listing via the external provider.
         var verified = await _stockListingProvider
             .ResolveAsync(stock, cancellationToken)
-            ?? throw new KeyNotFoundException("Stock listing could not be verified.");
+            ?? throw new StockListingNotFoundException(stock);
 
         if (verified.Stock != stock)
         {

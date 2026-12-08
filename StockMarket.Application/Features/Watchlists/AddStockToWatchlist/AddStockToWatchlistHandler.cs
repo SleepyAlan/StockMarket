@@ -1,6 +1,7 @@
 ﻿using StockMarket.Application.Abstractions.Identity;
 using StockMarket.Application.Abstractions.Persistence;
 using StockMarket.Application.Common.Exceptions;
+using StockMarket.Application.Features.Stocks.ResolveOrRegisterStockListing;
 
 namespace StockMarket.Application.Features.Watchlists.AddStockToWatchlist;
 
@@ -8,18 +9,18 @@ namespace StockMarket.Application.Features.Watchlists.AddStockToWatchlist;
 public sealed class AddStockToWatchlistHandler
 {
     private readonly IWatchlistRepository _repository;
-    private readonly IStockListingReader _stockListingReader;
+    private readonly ResolveOrRegisterStockListingHandler _resolveOrRegister;
     private readonly ICurrentUserService _currentUser;
     private readonly IUnitOfWork _unitOfWork;
 
     public AddStockToWatchlistHandler(
         IWatchlistRepository repository,
-        IStockListingReader stockListingReader,
+        ResolveOrRegisterStockListingHandler resolveOrRegister,
         ICurrentUserService currentUser,
         IUnitOfWork unitOfWork)
     {
         _repository = repository;
-        _stockListingReader = stockListingReader;
+        _resolveOrRegister = resolveOrRegister;
         _currentUser = currentUser;
         _unitOfWork = unitOfWork;
     }
@@ -38,6 +39,7 @@ public sealed class AddStockToWatchlistHandler
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command, nameof(command));
+        ArgumentNullException.ThrowIfNull(command.Stock, nameof(command.Stock));
 
         Guid userId = _currentUser.UserId ??
             throw new UnauthorizedAccessException("User must be authenticated.");
@@ -50,14 +52,11 @@ public sealed class AddStockToWatchlistHandler
             throw new WatchlistNotFoundException(command.WatchlistId);
         }
 
-        var stockListingExists = await _stockListingReader
-            .StockListingExistsByIdAsync(command.StockListingId, cancellationToken);
-        if (!stockListingExists)
-        {
-            throw new StockListingNotFoundException(command.StockListingId);
-        }
+        var stockListingId = await _resolveOrRegister
+            .HandleAsync(new ResolveOrRegisterStockListingCommand(command.Stock), cancellationToken);
 
-        watchlist.AddStock(command.StockListingId);
+
+        watchlist.AddStock(stockListingId);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 }

@@ -22,6 +22,8 @@ public sealed class FakeStockSearchProvider : IStockSearchProvider
 /// <summary>
 /// In-memory listing catalogue: a symbol is verified only if the test added it.
 /// Set <see cref="Failure"/> to make every lookup throw, as if the catalogue couldn't be loaded.
+/// Like Finnhub's provider, <see cref="ResolveAsync"/> rejects an exchange outside <see cref="SupportedExchanges.All"/>
+/// with <see cref="NotSupportedException"/>, as the port documents, so a caller that skips that check fails here too.
 /// </summary>
 public sealed class FakeStockListingMetadataProvider : IStockListingMetadataProvider
 {
@@ -49,6 +51,12 @@ public sealed class FakeStockListingMetadataProvider : IStockListingMetadataProv
     public Task<VerifiedStockListing?> ResolveAsync(
         StockReference stock, CancellationToken cancellationToken = default)
     {
+        if (!SupportedExchanges.IsSupported(stock.Exchange))
+        {
+            return Task.FromException<VerifiedStockListing?>(
+                new NotSupportedException($"Exchange {stock.Exchange} is not supported."));
+        }
+
         if (Failure is not null)
         {
             return Task.FromException<VerifiedStockListing?>(Failure);

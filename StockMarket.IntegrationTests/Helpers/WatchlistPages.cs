@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StockMarket.Application.Common.Exceptions;
+using StockMarket.Application.Common.Models.MarketData;
 using StockMarket.Domain.Entities;
 using StockMarket.Domain.ValueObjects;
 using StockMarket.Infrastructure.Persistence;
@@ -14,7 +15,7 @@ namespace StockMarket.IntegrationTests.Helpers;
 
 /// <summary>
 /// Steps and page readers shared by the watchlist page tests: a signed-in browser, a watchlist made through its form,
-/// stocks seeded straight into the database, and the rows the pages render.
+/// stocks seeded straight into the database or listed in the fake catalogue, and the rows the pages render.
 /// </summary>
 /// <remarks>
 /// Test classes import it with <c>using static</c>, so the steps and readers read like local helpers. The steps that
@@ -137,6 +138,37 @@ public static class WatchlistPages
 
         await db.SaveChangesAsync();
         return added;
+    }
+
+    /// <summary>
+    /// Lists a stock in the fake catalogue with a company profile, so the first add of it can register it, as the real
+    /// providers allow. Returns the stock's page, such as /stocks/XNAS/AAPL.
+    /// </summary>
+    public static string ListInCatalogue(
+        this StockMarketWebFactory factory, string symbol, string mic, string companyName)
+    {
+        var listing = factory.Listings.Add(symbol, new ExchangeCode(mic), name: companyName.ToUpperInvariant());
+        factory.Profiles.Set(new CompanyProfileResult(
+            listing.Stock, companyName, CountryCode: "US", Industry: null, Sector: null, Description: null,
+            WebsiteUrl: null));
+        return StockUrl(symbol, mic);
+    }
+
+    /// <summary>A stock's page: /stocks/{mic}/{symbol}.</summary>
+    public static string StockUrl(string symbol, string mic) => $"/stocks/{mic}/{symbol}";
+
+    /// <summary>
+    /// Whether the app's database has a listing for this symbol and exchange, that is, whether an add registered it.
+    /// </summary>
+    public static async Task<bool> IsRegisteredAsync(
+        this WebApplicationFactory<Program> factory, string symbol, string mic)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var ticker = new TickerSymbol(symbol);
+        var exchange = new ExchangeCode(mic);
+        return await db.StockListings
+            .AnyAsync(listing => listing.Symbol == ticker && listing.Exchange == exchange);
     }
 
     /// <summary>

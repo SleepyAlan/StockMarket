@@ -2,6 +2,7 @@
 using Moq;
 using StockMarket.Application.Abstractions.Persistence;
 using StockMarket.Application.Abstractions.StockMarketData;
+using StockMarket.Application.Common.Exceptions;
 using StockMarket.Application.Common.Models;
 using StockMarket.Application.Common.Models.MarketData;
 using StockMarket.Application.Features.Stocks.ResolveOrRegisterStockListing;
@@ -91,6 +92,39 @@ public class ResolveOrRegisterStockListingHandlerTests
 
     #endregion
 
+    #region Unsupported Exchange Tests
+
+    [Fact]
+    public async Task HandleAsync_WhenExchangeIsUnsupported_ThrowsStockListingNotFoundExceptionWithoutCallingAnyPort()
+    {
+        // Arrange: a well-formed MIC, but not one of the five US exchanges. The listing port throws
+        // NotSupportedException for these, so the handler mustn't ask it.
+        var symbol = new TickerSymbol("VOD");
+        var exchange = new ExchangeCode("XLON");
+        var stock = new StockReference(symbol, exchange);
+        var command = new ResolveOrRegisterStockListingCommand(stock);
+
+        // Act
+        var act = () => _sut.HandleAsync(command, CancellationToken.None);
+
+        // Assert
+        (await act.Should().ThrowExactlyAsync<StockListingNotFoundException>())
+            .WithMessage("Stock listing 'VOD' on 'XLON' was not found.")
+            .Which.Stock.Should().Be(stock);
+        _repositoryMock.Verify(
+            r => r.GetListingIdAsync(It.IsAny<StockReference>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _stockListingProviderMock.Verify(
+            p => p.ResolveAsync(It.IsAny<StockReference>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _companyProfileProviderMock.Verify(
+            p => p.GetCompanyProfileAsync(It.IsAny<StockReference>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        VerifyNothingRegistered();
+    }
+
+    #endregion
+
     #region Existing Stock Lookup Tests
 
     [Fact]
@@ -125,7 +159,7 @@ public class ResolveOrRegisterStockListingHandlerTests
     #region Provider Resolution Tests
 
     [Fact]
-    public async Task HandleAsync_WhenProviderReturnsNull_ThrowsKeyNotFoundException()
+    public async Task HandleAsync_WhenProviderReturnsNull_ThrowsStockListingNotFoundException()
     {
         // Arrange
         var symbol = new TickerSymbol("INVALID");
@@ -144,8 +178,11 @@ public class ResolveOrRegisterStockListingHandlerTests
         // Act
         var act = () => _sut.HandleAsync(command, CancellationToken.None);
 
-        // Assert
-        await act.Should().ThrowAsync<KeyNotFoundException>();
+        // Assert: the catalogue doesn't list it on that exchange, so there's nothing to register
+        (await act.Should().ThrowExactlyAsync<StockListingNotFoundException>())
+            .WithMessage("Stock listing 'INVALID' on 'XNAS' was not found.")
+            .Which.Stock.Should().Be(stock);
+        VerifyNothingRegistered();
     }
 
     [Fact]
@@ -174,6 +211,69 @@ public class ResolveOrRegisterStockListingHandlerTests
 
         // Assert
         await act.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    #endregion
+
+    #region Provider Failure Tests
+
+    [Fact]
+    public async Task HandleAsync_WhenListingProviderIsDown_LetsTheFailurePropagateAndRegistersNothing()
+    {
+        // Arrange
+        var symbol = new TickerSymbol("AAPL");
+        var exchange = new ExchangeCode("XNAS");
+        var stock = new StockReference(symbol, exchange);
+        var command = new ResolveOrRegisterStockListingCommand(stock);
+        var failure = new MarketDataUnavailableException(
+            "Finnhub", MarketDataFailureReason.Unavailable, "The symbol list couldn't be loaded.");
+
+        _repositoryMock
+            .Setup(r => r.GetListingIdAsync(stock, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid?)null);
+
+        _stockListingProviderMock
+            .Setup(p => p.ResolveAsync(stock, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(failure);
+
+        // Act
+        var act = () => _sut.HandleAsync(command, CancellationToken.None);
+
+        // Assert: passed through as thrown, so the caller can tell the user to try again
+        (await act.Should().ThrowExactlyAsync<MarketDataUnavailableException>()).Which.Should().BeSameAs(failure);
+        VerifyNothingRegistered();
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenProfileProviderIsDown_LetsTheFailurePropagateAndRegistersNothing()
+    {
+        // Arrange
+        var symbol = new TickerSymbol("AAPL");
+        var exchange = new ExchangeCode("XNAS");
+        var stock = new StockReference(symbol, exchange);
+        var command = new ResolveOrRegisterStockListingCommand(stock);
+        var verified = new VerifiedStockListing(stock, new CurrencyCode("USD"), "AAPL", "Provider");
+        var failure = new MarketDataUnavailableException(
+            "Finnhub", MarketDataFailureReason.RateLimited, "Finnhub returned 429.");
+
+        _repositoryMock
+            .Setup(r => r.GetListingIdAsync(stock, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid?)null);
+
+        _stockListingProviderMock
+            .Setup(p => p.ResolveAsync(stock, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(verified);
+
+        _companyProfileProviderMock
+            .Setup(p => p.GetCompanyProfileAsync(stock, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(failure);
+
+        // Act
+        var act = () => _sut.HandleAsync(command, CancellationToken.None);
+
+        // Assert
+        (await act.Should().ThrowExactlyAsync<MarketDataUnavailableException>()).Which.Should().BeSameAs(failure);
+        VerifyNothingRegistered();
     }
 
     #endregion
@@ -724,6 +824,23 @@ public class ResolveOrRegisterStockListingHandlerTests
 
         // Assert
         result.Should().NotBe(Guid.Empty);
+    }
+
+    #endregion
+
+    #region Helpers
+
+    private void VerifyNothingRegistered()
+    {
+        _repositoryMock.Verify(
+            r => r.AddCompanyAsync(It.IsAny<Company>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _repositoryMock.Verify(
+            r => r.AddStockListingAsync(It.IsAny<StockListing>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _unitOfWorkMock.Verify(
+            u => u.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     #endregion
