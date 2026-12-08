@@ -25,7 +25,7 @@ public sealed class WatchlistsController : Controller
 {
     private readonly GetWatchlistsHandler _getWatchlists;
     private readonly CreateWatchlistHandler _createWatchlist;
-    private readonly GetWatchlistDetailsHandler _getWatchlistsDetails;
+    private readonly GetWatchlistDetailsHandler _getWatchlistDetails;
 
     public WatchlistsController(
         GetWatchlistsHandler getWatchlists,
@@ -34,7 +34,7 @@ public sealed class WatchlistsController : Controller
     {
         _getWatchlists = getWatchlists;
         _createWatchlist = createWatchlist;
-        _getWatchlistsDetails = getWatchlistDetails;
+        _getWatchlistDetails = getWatchlistDetails;
     }
 
     /// <summary>GET /watchlists: the user's watchlists, A to Z, and an empty create form.</summary>
@@ -89,8 +89,7 @@ public sealed class WatchlistsController : Controller
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Details(Guid id, CancellationToken cancellationToken)
     {
-
-        var details = await _getWatchlistsDetails
+        var details = await _getWatchlistDetails
             .HandleAsync(new GetWatchlistDetailsQuery(id), cancellationToken);
 
         if (details is null)
