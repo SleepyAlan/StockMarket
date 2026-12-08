@@ -11,8 +11,13 @@ using StockMarket.Application.Features.Watchlists.RemoveStockFromWatchlist;
 
 namespace StockMarket.Application;
 
+/// <summary>Registers the Application layer's services.</summary>
 public static class DependencyInjection
 {
+    /// <summary>
+    /// Registers every use-case handler. They're scoped because several depend on scoped services: the ports over the
+    /// request's DbContext and the current user.
+    /// </summary>
     public static IServiceCollection AddApplicationServices(this IServiceCollection services)
     {
         services // Queries

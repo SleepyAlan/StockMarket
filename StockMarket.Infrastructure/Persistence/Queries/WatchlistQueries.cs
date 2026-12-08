@@ -7,6 +7,9 @@ using System.Timers;
 
 namespace StockMarket.Infrastructure.Persistence.Queries;
 
+/// <summary>
+/// The EF Core implementation of <see cref="IWatchlistQueries"/>: projections read straight from the database.
+/// </summary>
 public sealed class WatchlistQueries : IWatchlistQueries
 {
     private readonly ApplicationDbContext _db;
@@ -16,6 +19,11 @@ public sealed class WatchlistQueries : IWatchlistQueries
         _db = db;
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Sorts before projecting: EF Core can't trace <c>WatchlistSummary.Name</c> back to a column through the record's
+    /// constructor, so an OrderBy after the Select can't be translated to SQL.
+    /// </remarks>
     public async Task<IReadOnlyList<WatchlistSummary>> GetByUserIdAsync(
         Guid userId,
         CancellationToken cancellationToken = default)
@@ -28,6 +36,13 @@ public sealed class WatchlistQueries : IWatchlistQueries
             .ToListAsync(cancellationToken);
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Two queries keep the two empty cases apart. The first finds the watchlist only if it's the user's (no row means
+    /// null); the second reads its stocks, which may be none. One inner join from the watchlist to its items would find
+    /// no rows for an empty watchlist and turn "no stocks yet" into a 404. Symbol and exchange are stored through value
+    /// converters, so the sort uses those properties themselves: SQL can't reach into <c>.Value</c>.
+    /// </remarks>
     public async Task<WatchlistDetails?> GetDetailsAsync(
         Guid userId,
         Guid watchlistId,

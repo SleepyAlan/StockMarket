@@ -11,6 +11,14 @@ using StockMarket.Web.Models.Watchlists;
 
 namespace StockMarket.Web.Controllers;
 
+/// <summary>
+/// The signed-in user's watchlists: the list with its create form, and each watchlist's own page. Ownership is checked
+/// by the Application handlers, never here.
+/// </summary>
+/// <remarks>
+/// <c>[Authorize]</c> is on the class, so no action can be left open by mistake; a signed-out visitor is sent to
+/// /account/login with a return URL. The global antiforgery filter covers the POST.
+/// </remarks>
 [Authorize]
 [Route("watchlists")]
 public sealed class WatchlistsController : Controller
@@ -29,12 +37,25 @@ public sealed class WatchlistsController : Controller
         _getWatchlistsDetails = getWatchlistDetails;
     }
 
+    /// <summary>GET /watchlists: the user's watchlists, A to Z, and an empty create form.</summary>
     [HttpGet("")]
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
         return await IndexViewAsync(new CreateWatchlistInput(), cancellationToken);
     }
 
+    /// <summary>
+    /// POST /watchlists: creates a watchlist from the form, then redirects to the list with a success alert
+    /// (post/redirect/get, so refreshing doesn't post again).
+    /// </summary>
+    /// <remarks>
+    /// The form posts a single field, Name. Nothing in it starts with this parameter's name, so model binding binds the
+    /// input's properties by their own names, and errors are keyed "Name". Invalid input and a taken name both show the
+    /// list again, with what was typed and the error under the field.
+    /// </remarks>
+    /// <returns>
+    /// A redirect to the list when the watchlist is created; otherwise the Index view with the error.
+    /// </returns>
     [HttpPost("")]
     public async Task<IActionResult> Create(
         CreateWatchlistInput newWatchlist, CancellationToken cancellationToken)
@@ -58,6 +79,13 @@ public sealed class WatchlistsController : Controller
         return await IndexViewAsync(newWatchlist, cancellationToken);
     }
 
+    /// <summary>GET /watchlists/{id}: one of the user's watchlists, with its stocks.</summary>
+    /// <remarks>
+    /// An unknown id and someone else's watchlist both get a 404, so guessing ids reveals nothing; a malformed id never
+    /// reaches this action, because of the guid route constraint. The page reads only the database, so it still works
+    /// while the market-data provider is down.
+    /// </remarks>
+    /// <returns>The Details view, or an empty 404 that the status-code page renders as "Page not found".</returns>
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Details(Guid id, CancellationToken cancellationToken)
     {
@@ -74,6 +102,11 @@ public sealed class WatchlistsController : Controller
         return View(nameof(Details), model);
     }
 
+    /// <summary>
+    /// The Index view with the user's watchlists and <paramref name="newWatchlist"/> in the form: a fresh input on a
+    /// visit, the posted one after a failed create. The view is named because a failed POST would otherwise look for
+    /// Create.cshtml.
+    /// </summary>
     private async Task<IActionResult> IndexViewAsync(CreateWatchlistInput newWatchlist, CancellationToken cancellationToken)
     {
         var model = WatchlistMapper.ToIndexViewModel(
