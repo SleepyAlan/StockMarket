@@ -1,5 +1,6 @@
 ﻿using StockMarket.Application.Abstractions.Identity;
 using StockMarket.Application.Abstractions.Persistence;
+using StockMarket.Application.Common.Exceptions;
 
 namespace StockMarket.Application.Features.Watchlists.AddStockToWatchlist;
 
@@ -28,11 +29,6 @@ public sealed class AddStockToWatchlistHandler
     {
         ArgumentNullException.ThrowIfNull(command, nameof(command));
 
-        if (command.WatchlistId == Guid.Empty || command.StockListingId == Guid.Empty)
-        {
-            throw new ArgumentException("Watchlist and stock listing IDs are required.");
-        }
-
         Guid userId = _currentUser.UserId ?? 
             throw new UnauthorizedAccessException("User must be authenticated.");
 
@@ -41,14 +37,14 @@ public sealed class AddStockToWatchlistHandler
 
         if (watchlist is null || watchlist.UserId != userId)
         {
-            throw new KeyNotFoundException("Watchlist not found.");
+            throw new WatchlistNotFoundException(command.WatchlistId);
         }
 
         var stockListingExists = await _stockListingReader
             .StockListingExistsByIdAsync(command.StockListingId, cancellationToken);
         if (!stockListingExists)
         {
-            throw new KeyNotFoundException("Stock listing not found.");
+            throw new StockListingNotFoundException(command.StockListingId);
         }
 
         watchlist.AddStock(command.StockListingId);
