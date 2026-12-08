@@ -4,6 +4,7 @@ using StockMarket.Application.Common.Exceptions;
 
 namespace StockMarket.Application.Features.Watchlists.AddStockToWatchlist;
 
+/// <summary>Adds a stock listing that's already in the database to one of the signed-in user's watchlists.</summary>
 public sealed class AddStockToWatchlistHandler
 {
     private readonly IWatchlistRepository _repository;
@@ -23,6 +24,15 @@ public sealed class AddStockToWatchlistHandler
         _unitOfWork = unitOfWork;
     }
 
+    /// <summary>Adds the listing to the watchlist, then saves.</summary>
+    /// <exception cref="UnauthorizedAccessException">No user is signed in.</exception>
+    /// <exception cref="WatchlistNotFoundException">
+    /// The watchlist doesn't exist or isn't the user's. The listing isn't checked then.
+    /// </exception>
+    /// <exception cref="StockListingNotFoundException">No listing has this id.</exception>
+    /// <exception cref="StockMarket.Domain.Exceptions.StockAlreadyInWatchlistException">
+    /// The listing is already in the watchlist; nothing is saved.
+    /// </exception>
     public async Task HandleAsync(
         AddStockToWatchlistCommand command, 
         CancellationToken cancellationToken = default)

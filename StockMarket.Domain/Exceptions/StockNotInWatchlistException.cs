@@ -1,5 +1,9 @@
 ﻿namespace StockMarket.Domain.Exceptions;
 
+/// <summary>
+/// The listing isn't in the watchlist. Thrown by <c>Watchlist.RemoveStock</c>, including for an empty id, which is
+/// never in the list.
+/// </summary>
 public sealed class StockNotInWatchlistException : Exception
 {
     public Guid WatchlistId { get; }

@@ -4,6 +4,7 @@ using StockMarket.Application.Common.Exceptions;
 
 namespace StockMarket.Application.Features.Watchlists.RemoveStockFromWatchlist;
 
+/// <summary>Removes a stock from one of the signed-in user's watchlists.</summary>
 public sealed class RemoveStockFromWatchlistHandler
 {
     private readonly IWatchlistRepository _repository;
@@ -20,6 +21,14 @@ public sealed class RemoveStockFromWatchlistHandler
         _unitOfWork = unitOfWork;
     }
 
+    /// <summary>Removes the listing from the watchlist, then saves.</summary>
+    /// <exception cref="UnauthorizedAccessException">No user is signed in.</exception>
+    /// <exception cref="WatchlistNotFoundException">
+    /// The watchlist doesn't exist or isn't the user's. The all-zeros id gets this too: it matches nothing.
+    /// </exception>
+    /// <exception cref="StockMarket.Domain.Exceptions.StockNotInWatchlistException">
+    /// The listing isn't in the watchlist; nothing is saved.
+    /// </exception>
     public async Task HandleAsync(RemoveStockFromWatchlistCommand command, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command, nameof(command));

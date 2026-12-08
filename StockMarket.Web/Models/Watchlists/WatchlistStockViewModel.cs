@@ -1,6 +1,6 @@
 ﻿namespace StockMarket.Web.Models.Watchlists;
 
-/// <summary>One row on a watchlist's page. The whole row links to the stock's page.</summary>
+/// <summary>One row on a watchlist's page: a link to the stock's page and a Remove button.</summary>
 public sealed class WatchlistStockViewModel
 {
     /// <summary>The listing's id, which identifies this stock within the watchlist.</summary>

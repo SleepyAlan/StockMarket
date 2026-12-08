@@ -1,5 +1,9 @@
 ﻿namespace StockMarket.Domain.Exceptions;
 
+/// <summary>
+/// The listing is already in the watchlist. Thrown by <c>Watchlist.AddStock</c>, which keeps each listing in a
+/// watchlist at most once.
+/// </summary>
 public sealed class StockAlreadyInWatchlistException : Exception
 {
     public Guid WatchlistId { get; }
