@@ -49,7 +49,7 @@ public static class WatchlistMapper
                 Symbol = s.Symbol.Value,
                 Mic = s.Exchange.Value,
                 CompanyName = s.CompanyName,
-                ExchangeName = ExchangeNames.For(s.Exchange.Value),
+                ExchangeName = ExchangeNames.For(s.Exchange),
                 AddedOn = MarketFormat.EasternDate(s.AddedAtUtc)
             }).ToList()
         };
