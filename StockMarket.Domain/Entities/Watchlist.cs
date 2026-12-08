@@ -6,24 +6,12 @@
 /// </summary>
 public class Watchlist
 {
-    /// <summary>
-    /// The longest name allowed, after trimming. The database column and the create form's limit and message read this
-    /// constant too, so the rule has one source.
-    /// </summary>
     public const int NameMaxLength = 100;
-    /// <summary>A version-7 GUID made here rather than by the database, so it's known before the first save.</summary>
     public Guid WatchlistId { get; private set; }
-    /// <summary>The owner: the Identity user's id. Set once, when the watchlist is created.</summary>
     public Guid UserId { get; private set; }
-    /// <summary>
-    /// The name, trimmed. Unique among the owner's watchlists, ignoring case; the database enforces that.
-    /// </summary>
     public string Name { get; private set; } = string.Empty;
-    /// <summary>When the watchlist was created, in UTC.</summary>
     public DateTimeOffset CreatedAtUtc { get; private set; }
     private readonly List<WatchlistItem> _items = [];
-
-    /// <summary>The listings in the watchlist. Read-only: changes go through AddStock and RemoveStock.</summary>
     public IReadOnlyCollection<WatchlistItem> Items => _items.AsReadOnly();
 
     // For EF Core, which builds entities from rows without running the public constructor's checks.
