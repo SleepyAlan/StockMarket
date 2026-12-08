@@ -1,313 +1,245 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using Moq;
 using StockMarket.Application.Abstractions.Identity;
 using StockMarket.Application.Abstractions.Persistence;
+using StockMarket.Application.Common.Exceptions;
 using StockMarket.Application.Features.Watchlists.RemoveStockFromWatchlist;
 using StockMarket.Domain.Entities;
+using StockMarket.Domain.Exceptions;
 
 namespace StockMarket.Application.Tests.WatchlistTests;
 
-public class RemoveStockFromWatchlistHandlerTests
+/// <summary>
+/// The remove use case over mocked ports: who may remove, one answer for a watchlist that's missing or someone else's,
+/// the domain's own answer for a stock that isn't in it, and saving only when something was removed.
+/// </summary>
+public sealed class RemoveStockFromWatchlistHandlerTests
 {
-    private readonly Mock<IWatchlistRepository> _repositoryMock;
-    private readonly Mock<ICurrentUserService> _currentUserMock;
-    private readonly Mock<IUnitOfWork> _unitOfWorkMock;
+    private readonly Guid _userId = Guid.NewGuid();
+    private readonly Mock<IWatchlistRepository> _repositoryMock = new();
+    private readonly Mock<ICurrentUserService> _currentUserMock = new();
+    private readonly Mock<IUnitOfWork> _unitOfWorkMock = new();
     private readonly RemoveStockFromWatchlistHandler _sut;
 
     public RemoveStockFromWatchlistHandlerTests()
     {
-        _repositoryMock = new Mock<IWatchlistRepository>();
-        _currentUserMock = new Mock<ICurrentUserService>();
-        _unitOfWorkMock = new Mock<IUnitOfWork>();
+        _currentUserMock.Setup(x => x.UserId).Returns(_userId);
         _sut = new RemoveStockFromWatchlistHandler(
-            _repositoryMock.Object,
-            _currentUserMock.Object,
-            _unitOfWorkMock.Object
-        );
+            _repositoryMock.Object, _currentUserMock.Object, _unitOfWorkMock.Object);
     }
 
-    #region HandleAsync Tests
+    #region Guards
 
     [Fact]
     public async Task HandleAsync_WhenCommandIsNull_ThrowsArgumentNullException()
     {
         // Act
-        var action = () => _sut.HandleAsync(null!, CancellationToken.None);
+        var act = () => _sut.HandleAsync(null!);
 
         // Assert
-        await action.Should().ThrowAsync<ArgumentNullException>()
-            .WithParameterName("command");
-    }
-
-    [Theory]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public async Task HandleAsync_WhenIdIsEmpty_ThrowsArgumentException(bool watchlistIdEmpty, bool stockListingIdEmpty)
-    {
-        // Arrange
-        var userId = Guid.NewGuid();
-        var watchlistId = watchlistIdEmpty ? Guid.Empty : Guid.NewGuid();
-        var stockListingId = stockListingIdEmpty ? Guid.Empty : Guid.NewGuid();
-        var command = new RemoveStockFromWatchlistCommand(watchlistId, stockListingId);
-        _currentUserMock.Setup(x => x.UserId).Returns(userId);
-
-        // Act
-        var action = () => _sut.HandleAsync(command, CancellationToken.None);
-
-        // Assert
-        await action.Should().ThrowAsync<ArgumentException>();
+        await act.Should().ThrowExactlyAsync<ArgumentNullException>().WithParameterName("command");
     }
 
     [Fact]
-    public async Task HandleAsync_WhenUserIsNotAuthenticated_ThrowsUnauthorizedAccessException()
+    public async Task HandleAsync_WhenUserIsNotAuthenticated_ThrowsBeforeReadingAnything()
     {
         // Arrange
-        var watchlistId = Guid.NewGuid();
-        var stockListingId = Guid.NewGuid();
-        var command = new RemoveStockFromWatchlistCommand(watchlistId, stockListingId);
         _currentUserMock.Setup(x => x.UserId).Returns((Guid?)null);
+        var command = new RemoveStockFromWatchlistCommand(Guid.NewGuid(), Guid.NewGuid());
 
         // Act
-        var action = () => _sut.HandleAsync(command, CancellationToken.None);
+        var act = () => _sut.HandleAsync(command);
 
         // Assert
-        await action.Should().ThrowAsync<UnauthorizedAccessException>();
+        await act.Should().ThrowExactlyAsync<UnauthorizedAccessException>().WithMessage("User must be authenticated.");
+        _repositoryMock.Verify(
+            x => x.GetWatchlistByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        VerifyNothingSaved();
+    }
+
+    #endregion
+
+    #region Watchlist not found
+
+    [Fact]
+    public async Task HandleAsync_WhenWatchlistDoesNotExist_ThrowsWatchlistNotFoundException()
+    {
+        // Arrange: the repository mock returns null for any id it wasn't set up for
+        var command = new RemoveStockFromWatchlistCommand(Guid.NewGuid(), Guid.NewGuid());
+
+        // Act
+        var act = () => _sut.HandleAsync(command);
+
+        // Assert
+        (await act.Should().ThrowExactlyAsync<WatchlistNotFoundException>())
+            .WithMessage($"Watchlist '{command.WatchlistId}' was not found.")
+            .Which.WatchlistId.Should().Be(command.WatchlistId);
+        VerifyNothingSaved();
     }
 
     [Fact]
-    public async Task HandleAsync_WhenWatchlistNotFound_ThrowsKeyNotFoundException()
+    public async Task HandleAsync_WhenWatchlistBelongsToAnotherUser_AnswersAsIfItDidNotExist()
     {
-        // Arrange
-        var userId = Guid.NewGuid();
-        var watchlistId = Guid.NewGuid();
+        // Arrange: someone else's watchlist that does hold the stock
         var stockListingId = Guid.NewGuid();
-        var command = new RemoveStockFromWatchlistCommand(watchlistId, stockListingId);
-        _currentUserMock.Setup(x => x.UserId).Returns(userId);
-        _repositoryMock
-            .Setup(x => x.GetWatchlistByIdAsync(watchlistId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Watchlist?)null);
+        var theirs = new Watchlist(Guid.NewGuid(), "Their list");
+        theirs.AddStock(stockListingId);
+        ArrangeWatchlist(theirs);
+        var command = new RemoveStockFromWatchlistCommand(theirs.WatchlistId, stockListingId);
 
         // Act
-        var action = () => _sut.HandleAsync(command, CancellationToken.None);
+        var act = () => _sut.HandleAsync(command);
 
-        // Assert
-        await action.Should().ThrowAsync<KeyNotFoundException>();
+        // Assert: word for word what a missing watchlist gets, so the answer can't confirm that the id exists
+        await act.Should().ThrowExactlyAsync<WatchlistNotFoundException>()
+            .WithMessage($"Watchlist '{theirs.WatchlistId}' was not found.");
+        theirs.Items.Should().ContainSingle(item => item.StockListingId == stockListingId);
+        VerifyNothingSaved();
     }
 
     [Fact]
-    public async Task HandleAsync_WhenWatchlistBelongsToDifferentUser_ThrowsKeyNotFoundException()
+    public async Task HandleAsync_WithTheAllZerosWatchlistId_AsksTheRepositoryAndThrowsWatchlistNotFoundException()
     {
-        // Arrange
-        var userId = Guid.NewGuid();
-        var differentUserId = Guid.NewGuid();
-        var watchlistId = Guid.NewGuid();
-        var stockListingId = Guid.NewGuid();
-        var command = new RemoveStockFromWatchlistCommand(watchlistId, stockListingId);
-
-        var watchlist = new Watchlist(differentUserId, "Test Watchlist");
-
-        _currentUserMock.Setup(x => x.UserId).Returns(userId);
-        _repositoryMock
-            .Setup(x => x.GetWatchlistByIdAsync(watchlistId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(watchlist);
+        // Arrange: no shortcut for Guid.Empty; it's an id that matches nothing, like any other
+        var command = new RemoveStockFromWatchlistCommand(Guid.Empty, Guid.NewGuid());
 
         // Act
-        var action = () => _sut.HandleAsync(command, CancellationToken.None);
+        var act = () => _sut.HandleAsync(command);
 
         // Assert
-        await action.Should().ThrowAsync<KeyNotFoundException>();
+        await act.Should().ThrowExactlyAsync<WatchlistNotFoundException>();
+        _repositoryMock.Verify(x => x.GetWatchlistByIdAsync(Guid.Empty, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    #endregion
+
+    #region Stock not in the watchlist
+
+    [Fact]
+    public async Task HandleAsync_WhenStockIsNotInTheWatchlist_ThrowsStockNotInWatchlistException()
+    {
+        // Arrange
+        var watchlist = ArrangeOwnWatchlist(Guid.NewGuid());
+        var command = new RemoveStockFromWatchlistCommand(watchlist.WatchlistId, Guid.NewGuid());
+
+        // Act
+        var act = () => _sut.HandleAsync(command);
+
+        // Assert: the domain's exception, passed through as it is
+        var thrown = (await act.Should().ThrowExactlyAsync<StockNotInWatchlistException>()).Which;
+        thrown.WatchlistId.Should().Be(watchlist.WatchlistId);
+        thrown.StockListingId.Should().Be(command.StockListingId);
+        watchlist.Items.Should().HaveCount(1);
+        VerifyNothingSaved();
     }
 
     [Fact]
-    public async Task HandleAsync_WhenStockNotInWatchlist_ThrowsInvalidOperationException()
+    public async Task HandleAsync_WithTheAllZerosStockListingId_ThrowsStockNotInWatchlistException()
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var watchlistId = Guid.NewGuid();
-        var stockListingId = Guid.NewGuid();
-        var command = new RemoveStockFromWatchlistCommand(watchlistId, stockListingId);
-
-        var watchlist = new Watchlist(userId, "Test Watchlist");
-
-        _currentUserMock.Setup(x => x.UserId).Returns(userId);
-        _repositoryMock
-            .Setup(x => x.GetWatchlistByIdAsync(watchlistId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(watchlist);
+        var watchlist = ArrangeOwnWatchlist(Guid.NewGuid());
+        var command = new RemoveStockFromWatchlistCommand(watchlist.WatchlistId, Guid.Empty);
 
         // Act
-        var action = () => _sut.HandleAsync(command, CancellationToken.None);
+        var act = () => _sut.HandleAsync(command);
 
         // Assert
-        await action.Should().ThrowAsync<InvalidOperationException>();
+        await act.Should().ThrowExactlyAsync<StockNotInWatchlistException>();
+        VerifyNothingSaved();
     }
 
+    #endregion
+
+    #region Removing
+
     [Fact]
-    public async Task HandleAsync_WhenStockIsSuccessfullyRemoved_SavesChanges()
+    public async Task HandleAsync_WhenStockIsInTheWatchlist_RemovesOnlyThatStockAndSavesOnce()
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var watchlistId = Guid.NewGuid();
-        var stockListingId = Guid.NewGuid();
-        var command = new RemoveStockFromWatchlistCommand(watchlistId, stockListingId);
-
-        var watchlist = new Watchlist(userId, "Test Watchlist");
-        watchlist.AddStock(stockListingId); // Add stock first
-
-        _currentUserMock.Setup(x => x.UserId).Returns(userId);
-        _repositoryMock
-            .Setup(x => x.GetWatchlistByIdAsync(watchlistId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(watchlist);
-        _unitOfWorkMock
-            .Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(1);
+        var kept = Guid.NewGuid();
+        var removed = Guid.NewGuid();
+        var watchlist = ArrangeOwnWatchlist(kept, removed);
 
         // Act
-        await _sut.HandleAsync(command, CancellationToken.None);
+        await _sut.HandleAsync(new RemoveStockFromWatchlistCommand(watchlist.WatchlistId, removed));
 
         // Assert
-        watchlist.Items.Should().BeEmpty();
+        watchlist.Items.Select(item => item.StockListingId).Should().Equal(kept);
         _unitOfWorkMock.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task HandleAsync_WhenCancellationTokenIsCancelled_ThrowsOperationCanceledException()
+    public async Task HandleAsync_PassesTheCancellationTokenToTheRepositoryAndTheUnitOfWork()
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var watchlistId = Guid.NewGuid();
+        using var cts = new CancellationTokenSource();
         var stockListingId = Guid.NewGuid();
-        var command = new RemoveStockFromWatchlistCommand(watchlistId, stockListingId);
-        var cancellationToken = new CancellationToken(canceled: true);
-
-        _currentUserMock.Setup(x => x.UserId).Returns(userId);
-        _repositoryMock
-            .Setup(x => x.GetWatchlistByIdAsync(watchlistId, cancellationToken))
-            .ThrowsAsync(new OperationCanceledException());
+        var watchlist = ArrangeOwnWatchlist(stockListingId);
 
         // Act
-        var action = () => _sut.HandleAsync(command, cancellationToken);
+        await _sut.HandleAsync(new RemoveStockFromWatchlistCommand(watchlist.WatchlistId, stockListingId), cts.Token);
 
         // Assert
-        await action.Should().ThrowAsync<OperationCanceledException>();
-    }
-
-    [Theory]
-    [InlineData(typeof(InvalidOperationException))]
-    [InlineData(typeof(IOException))]
-    [InlineData(typeof(TimeoutException))]
-    public async Task HandleAsync_WhenRepositoryThrowsException_PropagatesException(Type exceptionType)
-    {
-        // Arrange
-        var userId = Guid.NewGuid();
-        var watchlistId = Guid.NewGuid();
-        var stockListingId = Guid.NewGuid();
-        var command = new RemoveStockFromWatchlistCommand(watchlistId, stockListingId);
-        var exception = (Exception)Activator.CreateInstance(exceptionType)!;
-
-        _currentUserMock.Setup(x => x.UserId).Returns(userId);
-        _repositoryMock
-            .Setup(x => x.GetWatchlistByIdAsync(watchlistId, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(exception);
-
-        // Act
-        var action = () => _sut.HandleAsync(command, CancellationToken.None);
-
-        // Assert
-        await action.Should().ThrowAsync<Exception>()
-            .Where(ex => ex.GetType() == exceptionType);
-    }
-
-    [Theory]
-    [InlineData(typeof(InvalidOperationException))]
-    [InlineData(typeof(IOException))]
-    [InlineData(typeof(TimeoutException))]
-    public async Task HandleAsync_WhenUnitOfWorkThrowsException_PropagatesException(Type exceptionType)
-    {
-        // Arrange
-        var userId = Guid.NewGuid();
-        var watchlistId = Guid.NewGuid();
-        var stockListingId = Guid.NewGuid();
-        var command = new RemoveStockFromWatchlistCommand(watchlistId, stockListingId);
-        var exception = (Exception)Activator.CreateInstance(exceptionType)!;
-
-        var watchlist = new Watchlist(userId, "Test Watchlist");
-        watchlist.AddStock(stockListingId); // Add stock first
-
-        _currentUserMock.Setup(x => x.UserId).Returns(userId);
-        _repositoryMock
-            .Setup(x => x.GetWatchlistByIdAsync(watchlistId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(watchlist);
-        _unitOfWorkMock
-            .Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(exception);
-
-        // Act
-        var action = () => _sut.HandleAsync(command, CancellationToken.None);
-
-        // Assert
-        await action.Should().ThrowAsync<Exception>()
-            .Where(ex => ex.GetType() == exceptionType);
+        _repositoryMock.Verify(x => x.GetWatchlistByIdAsync(watchlist.WatchlistId, cts.Token), Times.Once);
+        _unitOfWorkMock.Verify(x => x.SaveChangesAsync(cts.Token), Times.Once);
     }
 
     [Fact]
-    public async Task HandleAsync_PassesCancellationTokenToRepository()
+    public async Task HandleAsync_WhenTheRepositoryThrows_LetsItPropagate()
     {
         // Arrange
-        var userId = Guid.NewGuid();
-        var watchlistId = Guid.NewGuid();
-        var stockListingId = Guid.NewGuid();
-        var command = new RemoveStockFromWatchlistCommand(watchlistId, stockListingId);
-        var cancellationToken = new CancellationToken();
-
-        var watchlist = new Watchlist(userId, "Test Watchlist");
-        watchlist.AddStock(stockListingId); // Add stock first
-
-        _currentUserMock.Setup(x => x.UserId).Returns(userId);
+        var failure = new TimeoutException("The database didn't answer.");
         _repositoryMock
-            .Setup(x => x.GetWatchlistByIdAsync(watchlistId, cancellationToken))
-            .ReturnsAsync(watchlist);
-        _unitOfWorkMock
-            .Setup(x => x.SaveChangesAsync(cancellationToken))
-            .ReturnsAsync(1);
+            .Setup(x => x.GetWatchlistByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(failure);
 
         // Act
-        await _sut.HandleAsync(command, cancellationToken);
+        var act = () => _sut.HandleAsync(new RemoveStockFromWatchlistCommand(Guid.NewGuid(), Guid.NewGuid()));
 
         // Assert
-        _repositoryMock.Verify(
-            x => x.GetWatchlistByIdAsync(watchlistId, cancellationToken),
-            Times.Once
-        );
+        (await act.Should().ThrowExactlyAsync<TimeoutException>()).Which.Should().BeSameAs(failure);
     }
 
     [Fact]
-    public async Task HandleAsync_PassesCancellationTokenToUnitOfWork()
+    public async Task HandleAsync_WhenSavingThrows_LetsItPropagate()
     {
-        // Arrange
-        var userId = Guid.NewGuid();
-        var watchlistId = Guid.NewGuid();
+        // Arrange: only the typed exceptions are outcomes; this is what an EF Core misuse looks like
         var stockListingId = Guid.NewGuid();
-        var command = new RemoveStockFromWatchlistCommand(watchlistId, stockListingId);
-        var cancellationToken = new CancellationToken();
-
-        var watchlist = new Watchlist(userId, "Test Watchlist");
-        watchlist.AddStock(stockListingId); // Add stock first
-
-        _currentUserMock.Setup(x => x.UserId).Returns(userId);
-        _repositoryMock
-            .Setup(x => x.GetWatchlistByIdAsync(watchlistId, cancellationToken))
-            .ReturnsAsync(watchlist);
-        _unitOfWorkMock
-            .Setup(x => x.SaveChangesAsync(cancellationToken))
-            .ReturnsAsync(1);
+        var watchlist = ArrangeOwnWatchlist(stockListingId);
+        var failure = new InvalidOperationException("A second operation was started on this context instance.");
+        _unitOfWorkMock.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(failure);
 
         // Act
-        await _sut.HandleAsync(command, cancellationToken);
+        var act = () => _sut.HandleAsync(new RemoveStockFromWatchlistCommand(watchlist.WatchlistId, stockListingId));
 
         // Assert
-        _unitOfWorkMock.Verify(x => x.SaveChangesAsync(cancellationToken), Times.Once);
+        (await act.Should().ThrowExactlyAsync<InvalidOperationException>()).Which.Should().BeSameAs(failure);
     }
+
+    #endregion
+
+    #region Helpers
+
+    /// <summary>One of the signed-in user's watchlists, holding these listings, as the repository returns it.</summary>
+    private Watchlist ArrangeOwnWatchlist(params Guid[] stockListingIds)
+    {
+        var watchlist = new Watchlist(_userId, "Tech");
+        foreach (var stockListingId in stockListingIds)
+        {
+            watchlist.AddStock(stockListingId);
+        }
+
+        ArrangeWatchlist(watchlist);
+        return watchlist;
+    }
+
+    private void ArrangeWatchlist(Watchlist watchlist) =>
+        _repositoryMock
+            .Setup(x => x.GetWatchlistByIdAsync(watchlist.WatchlistId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(watchlist);
+
+    private void VerifyNothingSaved() =>
+        _unitOfWorkMock.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
 
     #endregion
 }

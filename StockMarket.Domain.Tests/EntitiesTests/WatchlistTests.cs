@@ -1,5 +1,6 @@
 ﻿using FluentAssertions;
 using StockMarket.Domain.Entities;
+using StockMarket.Domain.Exceptions;
 
 namespace StockMarket.Domain.Tests.EntitiesTests;
 
@@ -99,7 +100,7 @@ public class WatchlistTests
     }
 
     [Fact]
-    public void AddStock_GivenDuplicateStockListingId_ShouldThrowInvalidOperationException()
+    public void AddStock_GivenDuplicateStockListingId_ShouldThrowStockAlreadyInWatchlistException()
     {
         // Arrange
         var watchList = new Watchlist(Guid.NewGuid(), "My WatchList");
@@ -107,8 +108,13 @@ public class WatchlistTests
         watchList.AddStock(stockListingId);
         // Act
         Action act = () => watchList.AddStock(stockListingId);
-        // Assert
-        act.Should().Throw<InvalidOperationException>();
+        // Assert: its own type, so callers can tell it apart from EF Core's InvalidOperationException
+        var thrown = act.Should().ThrowExactly<StockAlreadyInWatchlistException>().Which;
+        thrown.WatchlistId.Should().Be(watchList.WatchlistId);
+        thrown.StockListingId.Should().Be(stockListingId);
+        thrown.Message.Should().Be(
+            $"Stock listing '{stockListingId}' is already in watchlist '{watchList.WatchlistId}'.");
+        watchList.Items.Should().ContainSingle(); // the first one is still there, once
     }
 
     [Fact]
@@ -141,27 +147,35 @@ public class WatchlistTests
     }
 
     [Fact]
-    public void RemoveStock_GivenNonExistingStockListingId_ShouldThrowInvalidOperationException()
+    public void RemoveStock_GivenNonExistingStockListingId_ShouldThrowStockNotInWatchlistException()
     {
         // Arrange
         var watchList = new Watchlist(Guid.NewGuid(), "My WatchList");
+        var otherStockListingId = Guid.NewGuid();
+        watchList.AddStock(otherStockListingId);
         var nonExistingStockListingId = Guid.NewGuid();
         // Act
         Action act = () => watchList.RemoveStock(nonExistingStockListingId);
         // Assert
-        act.Should().Throw<InvalidOperationException>();
+        var thrown = act.Should().ThrowExactly<StockNotInWatchlistException>().Which;
+        thrown.WatchlistId.Should().Be(watchList.WatchlistId);
+        thrown.StockListingId.Should().Be(nonExistingStockListingId);
+        thrown.Message.Should().Be(
+            $"Stock listing '{nonExistingStockListingId}' is not in watchlist '{watchList.WatchlistId}'.");
+        watchList.Items.Should().ContainSingle(item => item.StockListingId == otherStockListingId);
     }
 
     [Fact]
-    public void RemoveStock_GivenEmptyStockListingId_ShouldThrowInvalidOperationException()
+    public void RemoveStock_GivenEmptyStockListingId_ShouldThrowStockNotInWatchlistException()
     {
         // Arrange
         var watchList = new Watchlist(Guid.NewGuid(), "My WatchList");
         var emptyStockListingId = Guid.Empty;
         // Act
         Action act = () => watchList.RemoveStock(emptyStockListingId);
-        // Assert
-        act.Should().Throw<InvalidOperationException>();
+        // Assert: an empty id is never in the list, so it's the same outcome as any other missing id
+        act.Should().ThrowExactly<StockNotInWatchlistException>()
+            .Which.StockListingId.Should().Be(Guid.Empty);
     }
 
     #endregion

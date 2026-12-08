@@ -10,6 +10,7 @@ using StockMarket.Application.Common.Models.Watchlists;
 using StockMarket.Application.Features.Watchlists.CreateWatchlist;
 using StockMarket.Application.Features.Watchlists.GetWatchlistDetails;
 using StockMarket.Application.Features.Watchlists.GetWatchlists;
+using StockMarket.Application.Features.Watchlists.RemoveStockFromWatchlist;
 using StockMarket.Domain.Entities;
 using StockMarket.Domain.ValueObjects;
 using StockMarket.Web.Controllers;
@@ -22,6 +23,7 @@ namespace StockMarket.Web.Tests.Controller;
 public sealed class WatchlistsControllerTests
 {
     private const string NameTaken = "You already have a watchlist with this name.";
+    private const string StockRemoved = "Stock removed from this watchlist.";
 
     private readonly Guid _userId = Guid.NewGuid();
     private readonly Mock<IWatchlistQueries> _queriesMock = new();
@@ -42,8 +44,10 @@ public sealed class WatchlistsControllerTests
         var createWatchlist = new CreateWatchlistHandler(
             _repositoryMock.Object, _unitOfWorkMock.Object, _currentUserMock.Object);
         var getWatchlistDetails = new GetWatchlistDetailsHandler(_queriesMock.Object, _currentUserMock.Object);
+        var removeStock = new RemoveStockFromWatchlistHandler(
+            _repositoryMock.Object, _currentUserMock.Object, _unitOfWorkMock.Object);
 
-        _sut = new WatchlistsController(getWatchlists, createWatchlist, getWatchlistDetails)
+        _sut = new WatchlistsController(getWatchlists, createWatchlist, getWatchlistDetails, removeStock)
         {
             // Alerts go into TempData; the provider only matters when a real request saves them.
             TempData = new TempDataDictionary(new DefaultHttpContext(), Mock.Of<ITempDataProvider>())
@@ -252,6 +256,171 @@ public sealed class WatchlistsControllerTests
 
     #endregion
 
+    #region RemoveStock
+
+    [Fact]
+    public void RemoveStock_IsAPostToTheStocksSubRouteOfAWatchlist()
+    {
+        // Assert: HTML forms can only GET and POST, so removing is a POST to its own sub-route
+        typeof(WatchlistsController).GetMethod(nameof(WatchlistsController.RemoveStock))!
+            .Should().BeDecoratedWith<HttpPostAttribute>(
+                attribute => attribute.Template == "{id:guid}/stocks/{stockListingId:guid}/remove");
+    }
+
+    [Fact]
+    public async Task RemoveStock_FromTheUsersWatchlist_RemovesOnlyThatStockAndSaves()
+    {
+        // Arrange
+        var kept = Guid.NewGuid();
+        var removed = Guid.NewGuid();
+        var watchlist = ArrangeOwnWatchlist(kept, removed);
+
+        // Act
+        await _sut.RemoveStock(watchlist.WatchlistId, removed, "MSFT", CancellationToken.None);
+
+        // Assert
+        watchlist.Items.Select(item => item.StockListingId).Should().Equal(kept);
+        _unitOfWorkMock.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task RemoveStock_FromTheUsersWatchlist_RedirectsBackToItWithAnAlertNamingTheStock()
+    {
+        // Arrange
+        var stockListingId = Guid.NewGuid();
+        var watchlist = ArrangeOwnWatchlist(stockListingId);
+
+        // Act
+        var result = await _sut.RemoveStock(watchlist.WatchlistId, stockListingId, "MSFT", CancellationToken.None);
+
+        // Assert: post/redirect/get, back to the same watchlist's page
+        AssertRedirectsToDetails(result, watchlist.WatchlistId);
+        _sut.TempData.TakeAlerts().Should()
+            .Equal(new AlertMessage(AlertLevel.Success, "MSFT removed from this watchlist."));
+    }
+
+    [Fact]
+    public async Task RemoveStock_WhenTheStockIsAlreadyGone_RedirectsWithTheSameAlertAndSavesNothing()
+    {
+        // Arrange: a double-click's second POST, or a second tab, finds the stock already removed
+        var watchlist = ArrangeOwnWatchlist(Guid.NewGuid());
+
+        // Act
+        var result = await _sut.RemoveStock(watchlist.WatchlistId, Guid.NewGuid(), "MSFT", CancellationToken.None);
+
+        // Assert
+        AssertRedirectsToDetails(result, watchlist.WatchlistId);
+        _sut.TempData.TakeAlerts().Should()
+            .Equal(new AlertMessage(AlertLevel.Success, "MSFT removed from this watchlist."));
+        VerifyNothingSaved();
+    }
+
+    [Fact]
+    public async Task RemoveStock_WhenTheWatchlistDoesNotExist_ReturnsNotFoundWithoutAnAlert()
+    {
+        // Arrange: the repository mock returns null for any id it wasn't set up for
+
+        // Act
+        var result = await _sut.RemoveStock(Guid.NewGuid(), Guid.NewGuid(), "MSFT", CancellationToken.None);
+
+        // Assert: an empty 404, which the status-code page turns into "Page not found"
+        result.Should().BeOfType<NotFoundResult>();
+        _sut.TempData.TakeAlerts().Should().BeEmpty();
+        VerifyNothingSaved();
+    }
+
+    [Fact]
+    public async Task RemoveStock_FromSomeoneElsesWatchlist_ReturnsNotFoundAndLeavesItAlone()
+    {
+        // Arrange
+        var stockListingId = Guid.NewGuid();
+        var theirs = new Watchlist(Guid.NewGuid(), "Their list");
+        theirs.AddStock(stockListingId);
+        _repositoryMock
+            .Setup(x => x.GetWatchlistByIdAsync(theirs.WatchlistId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(theirs);
+
+        // Act
+        var result = await _sut.RemoveStock(theirs.WatchlistId, stockListingId, "MSFT", CancellationToken.None);
+
+        // Assert: the same answer as a watchlist that doesn't exist
+        result.Should().BeOfType<NotFoundResult>();
+        theirs.Items.Should().ContainSingle();
+        _sut.TempData.TakeAlerts().Should().BeEmpty();
+        VerifyNothingSaved();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("ABCDEFGHIJKLMNOPQRSTU")] // 21 characters, one more than a ticker can have
+    public async Task RemoveStock_WithoutAUsableSymbol_UsesTheGenericAlert(string? symbol)
+    {
+        // Arrange: the symbol is display text from the form; the stock is still removed by its listing id
+        var stockListingId = Guid.NewGuid();
+        var watchlist = ArrangeOwnWatchlist(stockListingId);
+
+        // Act
+        await _sut.RemoveStock(watchlist.WatchlistId, stockListingId, symbol, CancellationToken.None);
+
+        // Assert
+        watchlist.Items.Should().BeEmpty();
+        _sut.TempData.TakeAlerts().Should().Equal(new AlertMessage(AlertLevel.Success, StockRemoved));
+    }
+
+    [Fact]
+    public async Task RemoveStock_WithATwentyCharacterSymbol_NamesIt()
+    {
+        // Arrange: the longest ticker TickerSymbol accepts
+        var symbol = new string('A', 20);
+        var stockListingId = Guid.NewGuid();
+        var watchlist = ArrangeOwnWatchlist(stockListingId);
+
+        // Act
+        await _sut.RemoveStock(watchlist.WatchlistId, stockListingId, symbol, CancellationToken.None);
+
+        // Assert
+        _sut.TempData.TakeAlerts().Should()
+            .Equal(new AlertMessage(AlertLevel.Success, $"{symbol} removed from this watchlist."));
+    }
+
+    [Fact]
+    public async Task RemoveStock_PassesCancellationTokenToTheHandler()
+    {
+        // Arrange
+        using var cts = new CancellationTokenSource();
+        var stockListingId = Guid.NewGuid();
+        var watchlist = ArrangeOwnWatchlist(stockListingId);
+
+        // Act
+        await _sut.RemoveStock(watchlist.WatchlistId, stockListingId, "MSFT", cts.Token);
+
+        // Assert
+        _repositoryMock.Verify(x => x.GetWatchlistByIdAsync(watchlist.WatchlistId, cts.Token), Times.Once);
+        _unitOfWorkMock.Verify(x => x.SaveChangesAsync(cts.Token), Times.Once);
+    }
+
+    [Fact]
+    public async Task RemoveStock_WhenSavingThrowsInvalidOperationException_LetsItPropagateWithoutAnAlert()
+    {
+        // Arrange: only the typed exceptions are outcomes; this is what an EF Core misuse looks like
+        var stockListingId = Guid.NewGuid();
+        var watchlist = ArrangeOwnWatchlist(stockListingId);
+        _unitOfWorkMock
+            .Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("A second operation was started on this context instance."));
+
+        // Act
+        var act = () => _sut.RemoveStock(watchlist.WatchlistId, stockListingId, "MSFT", CancellationToken.None);
+
+        // Assert: the alert is added only after the removal has succeeded
+        await act.Should().ThrowExactlyAsync<InvalidOperationException>();
+        _sut.TempData.TakeAlerts().Should().BeEmpty();
+    }
+
+    #endregion
+
     #region Helpers
 
     private void ArrangeWatchlists(params WatchlistSummary[] watchlists) =>
@@ -277,6 +446,30 @@ public sealed class WatchlistsControllerTests
 
         view.StatusCode.Should().BeNull(); // 200
         return view.Model.Should().BeOfType<WatchlistIndexViewModel>().Subject;
+    }
+
+    /// <summary>One of the signed-in user's watchlists, holding these listings, as the repository returns it.</summary>
+    private Watchlist ArrangeOwnWatchlist(params Guid[] stockListingIds)
+    {
+        var watchlist = new Watchlist(_userId, "Tech");
+        foreach (var stockListingId in stockListingIds)
+        {
+            watchlist.AddStock(stockListingId);
+        }
+
+        _repositoryMock
+            .Setup(x => x.GetWatchlistByIdAsync(watchlist.WatchlistId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(watchlist);
+        return watchlist;
+    }
+
+    /// <summary>A redirect to this controller's Details action for <paramref name="watchlistId"/>: /watchlists/{id}.</summary>
+    private static void AssertRedirectsToDetails(IActionResult result, Guid watchlistId)
+    {
+        var redirect = result.Should().BeOfType<RedirectToActionResult>().Subject;
+        redirect.ActionName.Should().Be(nameof(WatchlistsController.Details));
+        (redirect.ControllerName ?? "Watchlists").Should().Be("Watchlists"); // null means this controller
+        redirect.RouteValues!["id"].Should().Be(watchlistId);
     }
 
     private void VerifyNothingSaved()

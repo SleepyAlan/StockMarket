@@ -1,15 +1,10 @@
 ﻿using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using StockMarket.Application.Common.Exceptions;
-using StockMarket.Domain.Entities;
-using StockMarket.Domain.ValueObjects;
-using StockMarket.Infrastructure.Persistence;
 using StockMarket.IntegrationTests.Fixtures;
 using StockMarket.IntegrationTests.Helpers;
 using StockMarket.Web.Presentation;
 using System.Net;
 using System.Text.RegularExpressions;
+using static StockMarket.IntegrationTests.Helpers.WatchlistPages;
 
 namespace StockMarket.IntegrationTests.Web;
 
@@ -21,8 +16,6 @@ namespace StockMarket.IntegrationTests.Web;
 [Collection(DatabaseWebCollection.Name)]
 public sealed class WatchlistPagesTests
 {
-    private const string WatchlistsUrl = "/watchlists";
-
     private const string EmptyState = "You don't have any watchlists yet.";
     private const string NameRequired = "Enter a name for the watchlist.";
     private const string NameTooLong = "Keep watchlist names to 100 characters or fewer.";
@@ -99,7 +92,7 @@ public sealed class WatchlistPagesTests
     public async Task Index_ForANewAccount_ShowsTheEmptyState()
     {
         // Arrange
-        var browser = await SignedInBrowserAsync();
+        var browser = await _factory.SignedInBrowserAsync();
 
         // Act
         var page = await ReadWatchlistsPageAsync(browser);
@@ -113,7 +106,7 @@ public sealed class WatchlistPagesTests
     public async Task Index_OnAVisit_DoesNotFocusTheNameField()
     {
         // Arrange
-        var browser = await SignedInBrowserAsync();
+        var browser = await _factory.SignedInBrowserAsync();
 
         // Act
         var page = await ReadWatchlistsPageAsync(browser);
@@ -126,7 +119,7 @@ public sealed class WatchlistPagesTests
     public async Task Index_NameField_StopsAtTheMaximumLength()
     {
         // Arrange
-        var browser = await SignedInBrowserAsync();
+        var browser = await _factory.SignedInBrowserAsync();
 
         // Act
         var page = await ReadWatchlistsPageAsync(browser);
@@ -139,7 +132,7 @@ public sealed class WatchlistPagesTests
     public async Task Index_ListsWatchlistsAToZIgnoringCase()
     {
         // Arrange: in ordinal order these would come out Banana, Cherry, apple
-        var browser = await SignedInBrowserAsync();
+        var browser = await _factory.SignedInBrowserAsync();
         foreach (var name in new[] { "Banana list", "apple list", "Cherry list" })
         {
             await CreateAndExpectRedirectAsync(browser, name);
@@ -156,8 +149,8 @@ public sealed class WatchlistPagesTests
     public async Task Index_ShowsOnlyTheSignedInUsersWatchlists()
     {
         // Arrange
-        var alice = await SignedInBrowserAsync();
-        var bob = await SignedInBrowserAsync();
+        var alice = await _factory.SignedInBrowserAsync();
+        var bob = await _factory.SignedInBrowserAsync();
         var alicesName = $"Alice's list {Guid.NewGuid():N}";
         await CreateAndExpectRedirectAsync(alice, alicesName);
 
@@ -177,7 +170,7 @@ public sealed class WatchlistPagesTests
     public async Task Create_WithValidName_RedirectsToTheListWithAnAlertAndTheNewRow()
     {
         // Arrange
-        var browser = await SignedInBrowserAsync();
+        var browser = await _factory.SignedInBrowserAsync();
 
         // Act
         var response = await CreateWatchlistAsync(browser, "Dividend stocks");
@@ -194,7 +187,7 @@ public sealed class WatchlistPagesTests
     public async Task Create_WithSurroundingSpaces_StoresTheTrimmedName()
     {
         // Arrange
-        var browser = await SignedInBrowserAsync();
+        var browser = await _factory.SignedInBrowserAsync();
 
         // Act
         await CreateAndExpectRedirectAsync(browser, "   Dividend stocks   ");
@@ -213,7 +206,7 @@ public sealed class WatchlistPagesTests
     {
         // Arrange: another letter case matches through SQL Server's case-insensitive collation, which the unique
         // index uses too
-        var browser = await SignedInBrowserAsync();
+        var browser = await _factory.SignedInBrowserAsync();
         await CreateAndExpectRedirectAsync(browser, "Dividend stocks");
 
         // Act
@@ -230,8 +223,8 @@ public sealed class WatchlistPagesTests
     public async Task Create_WithANameAnotherAccountUses_Succeeds()
     {
         // Arrange: names are unique per account, not across accounts
-        var alice = await SignedInBrowserAsync();
-        var bob = await SignedInBrowserAsync();
+        var alice = await _factory.SignedInBrowserAsync();
+        var bob = await _factory.SignedInBrowserAsync();
         await CreateAndExpectRedirectAsync(alice, "Dividend stocks");
 
         // Act
@@ -246,7 +239,7 @@ public sealed class WatchlistPagesTests
     public async Task Create_WithBlankName_ShowsRequiredMessageAndFocusesTheField()
     {
         // Arrange
-        var browser = await SignedInBrowserAsync();
+        var browser = await _factory.SignedInBrowserAsync();
 
         // Act
         var response = await CreateWatchlistAsync(browser, "   ");
@@ -263,7 +256,7 @@ public sealed class WatchlistPagesTests
     public async Task Create_WithNameAtMaximumLength_Succeeds()
     {
         // Arrange: 100 characters must fit the nvarchar(100) column
-        var browser = await SignedInBrowserAsync();
+        var browser = await _factory.SignedInBrowserAsync();
         var name = new string('a', 100);
 
         // Act
@@ -278,7 +271,7 @@ public sealed class WatchlistPagesTests
     public async Task Create_WithNameOverMaximumLength_ShowsLengthMessage()
     {
         // Arrange: posted directly, as a client that ignores maxlength would
-        var browser = await SignedInBrowserAsync();
+        var browser = await _factory.SignedInBrowserAsync();
 
         // Act
         var response = await CreateWatchlistAsync(browser, new string('a', 101));
@@ -292,7 +285,7 @@ public sealed class WatchlistPagesTests
     public async Task Create_WithoutAntiforgeryToken_Returns400AndCreatesNothing()
     {
         // Arrange
-        var browser = await SignedInBrowserAsync();
+        var browser = await _factory.SignedInBrowserAsync();
 
         // Act: as a form on another site would post, with the visitor's cookie but no token
         var response = await browser.PostWithoutTokenAsync(WatchlistsUrl, Fields("Dividend stocks"));
@@ -306,7 +299,7 @@ public sealed class WatchlistPagesTests
     public async Task Create_WithHtmlInTheName_ShowsItAsText()
     {
         // Arrange
-        var browser = await SignedInBrowserAsync();
+        var browser = await _factory.SignedInBrowserAsync();
 
         // Act
         await CreateAndExpectRedirectAsync(browser, "<b>Bold</b> picks");
@@ -343,7 +336,7 @@ public sealed class WatchlistPagesTests
     public async Task Index_LinksEachRowToItsWatchlist()
     {
         // Arrange
-        var browser = await SignedInBrowserAsync();
+        var browser = await _factory.SignedInBrowserAsync();
         await CreateAndExpectRedirectAsync(browser, "Dividend stocks");
 
         // Act
@@ -360,7 +353,7 @@ public sealed class WatchlistPagesTests
     public async Task Details_ForAWatchlistWithNoStocks_ShowsTheEmptyStateAndASearchLink()
     {
         // Arrange
-        var browser = await SignedInBrowserAsync();
+        var browser = await _factory.SignedInBrowserAsync();
         var id = await CreateWatchlistAndGetIdAsync(browser, "Dividend stocks");
 
         // Act
@@ -369,17 +362,17 @@ public sealed class WatchlistPagesTests
         // Assert
         page.Should().Contain("This watchlist has no stocks yet.");
         page.Should().Contain("href=\"/stocks\">Search stocks</a>");
-        Rows(page).Should().BeEmpty();
+        StockRows(page).Should().BeEmpty();
     }
 
     [Fact]
     public async Task Details_ListsEachStockAToZWithItsLinkCompanyDateAndExchange()
     {
         // Arrange: B is added first; the page lists by symbol
-        var browser = await SignedInBrowserAsync();
+        var browser = await _factory.SignedInBrowserAsync();
         var id = await CreateWatchlistAndGetIdAsync(browser, "Long-term holds");
         var suffix = UniqueSuffix();
-        var added = await AddStocksAsync(id,
+        var added = await _factory.AddStocksAsync(id,
             ($"B{suffix}", "XNYS", "Beta Holdings"),
             ($"A{suffix}", "XNAS", "Alpha Industries"));
 
@@ -387,19 +380,19 @@ public sealed class WatchlistPagesTests
         var page = await ReadOkPageAsync(browser, $"/watchlists/{id}");
 
         // Assert
-        Rows(page).Should().Equal(
+        StockRows(page).Should().Equal(
             ($"/stocks/XNAS/A{suffix}",
-                $"A{suffix} Alpha Industries Added {MarketFormat.EasternDate(added[$"A{suffix}"])} Nasdaq"),
+                $"A{suffix} Alpha Industries Added {MarketFormat.EasternDate(added[$"A{suffix}"].AddedAtUtc)} Nasdaq"),
             ($"/stocks/XNYS/B{suffix}",
-                $"B{suffix} Beta Holdings Added {MarketFormat.EasternDate(added[$"B{suffix}"])} NYSE"));
+                $"B{suffix} Beta Holdings Added {MarketFormat.EasternDate(added[$"B{suffix}"].AddedAtUtc)} NYSE"));
     }
 
     [Fact]
     public async Task Details_OfAnotherAccountsWatchlist_Returns404WithoutItsName()
     {
         // Arrange
-        var alice = await SignedInBrowserAsync();
-        var bob = await SignedInBrowserAsync();
+        var alice = await _factory.SignedInBrowserAsync();
+        var bob = await _factory.SignedInBrowserAsync();
         var alicesName = $"Alice's list {Guid.NewGuid():N}";
         var id = await CreateWatchlistAndGetIdAsync(alice, alicesName);
 
@@ -418,7 +411,7 @@ public sealed class WatchlistPagesTests
     public async Task Details_WithAnIdThatMatchesNothing_Returns404(string id)
     {
         // Arrange
-        var browser = await SignedInBrowserAsync();
+        var browser = await _factory.SignedInBrowserAsync();
 
         // Act
         var response = await browser.GetAsync($"/watchlists/{id}");
@@ -451,136 +444,29 @@ public sealed class WatchlistPagesTests
     public async Task Details_WhenMarketDataIsDown_StillListsTheStocks()
     {
         // Arrange: the page reads only the database, so every provider failing changes nothing
-        var browser = await SignedInBrowserAsync();
+        var browser = await _factory.SignedInBrowserAsync();
         var id = await CreateWatchlistAndGetIdAsync(browser, "Long-term holds");
         var symbol = $"A{UniqueSuffix()}";
-        await AddStocksAsync(id, (symbol, "XNAS", "Alpha Industries"));
-        FailAllMarketData();
+        await _factory.AddStocksAsync(id, (symbol, "XNAS", "Alpha Industries"));
+        _factory.FailAllMarketData();
 
         // Act
         var response = await browser.GetAsync($"/watchlists/{id}");
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        Rows(await response.ReadPageAsync()).Should().ContainSingle(row => row.Href == $"/stocks/XNAS/{symbol}");
+        StockRows(await response.ReadPageAsync()).Should().ContainSingle(row => row.Href == $"/stocks/XNAS/{symbol}");
     }
 
     #endregion
 
     #region Helpers
 
-    private async Task<HttpClient> SignedInBrowserAsync()
-    {
-        var browser = _factory.CreateBrowser();
-        var response = await browser.RegisterAsync(AccountSession.NewEmail());
-        response.StatusCode.Should().Be(HttpStatusCode.Redirect, "registering signs the new account in");
-        return browser;
-    }
-
-    private static Task<HttpResponseMessage> CreateWatchlistAsync(HttpClient browser, string name) =>
-        browser.SubmitAsync(WatchlistsUrl, WatchlistsUrl, Fields(name));
-
-    private static async Task CreateAndExpectRedirectAsync(HttpClient browser, string name)
-    {
-        var response = await CreateWatchlistAsync(browser, name);
-        response.StatusCode.Should().Be(HttpStatusCode.Redirect, $"creating \"{name}\" should succeed");
-    }
-
-    private static async Task<string> ReadWatchlistsPageAsync(HttpClient browser)
-    {
-        var response = await browser.GetAsync(WatchlistsUrl);
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        return await response.ReadPageAsync();
-    }
-
-    private static Dictionary<string, string?> Fields(string name) => new() { ["Name"] = name };
-
-    /// <summary>
-    /// The redirect's path and query. The login challenge's Location is absolute; the app's own redirects are relative.
-    /// </summary>
-    private static string PathAndQuery(HttpResponseMessage response)
-    {
-        var location = response.Headers.Location!;
-        return location.IsAbsoluteUri ? location.PathAndQuery : location.OriginalString;
-    }
-
     /// <summary>The name field's input tag.</summary>
     private static string NameInput(string page) => Regex.Match(page, "<input[^>]*id=\"Name\"[^>]*>").Value;
 
     /// <summary>The list's rows as text, tags removed and spaces collapsed: "Dividend stocks No stocks".</summary>
     private static List<string> ListedWatchlists(string page) => Rows(page).Select(row => row.Text).ToList();
-
-    /// <summary>
-    /// The link rows of a list group (watchlists on the list page, stocks on a watchlist's page): each row's link, and
-    /// its text with tags removed and spaces collapsed.
-    /// </summary>
-    private static List<(string Href, string Text)> Rows(string page) =>
-        Regex.Matches(page, "<a class=\"list-group-item[^\"]*\"([^>]*)>(.*?)</a>", RegexOptions.Singleline)
-            .Select(row => (
-                Href: Regex.Match(row.Groups[1].Value, "href=\"([^\"]*)\"").Groups[1].Value,
-                Text: Regex.Replace(Regex.Replace(row.Groups[2].Value, "<[^>]*>", " "), @"\s+", " ").Trim()))
-            .ToList();
-
-    private static async Task<string> ReadOkPageAsync(HttpClient browser, string url)
-    {
-        var response = await browser.GetAsync(url);
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        return await response.ReadPageAsync();
-    }
-
-    /// <summary>Creates a watchlist through the form and reads its id from the list's link to it.</summary>
-    private static async Task<Guid> CreateWatchlistAndGetIdAsync(HttpClient browser, string name)
-    {
-        await CreateAndExpectRedirectAsync(browser, name);
-        var link = Rows(await ReadWatchlistsPageAsync(browser))
-            .Single(candidate => candidate.Text.StartsWith(name + " ", StringComparison.Ordinal))
-            .Href;
-        return Guid.Parse(link["/watchlists/".Length..]);
-    }
-
-    /// <summary>
-    /// Adds stocks to a watchlist straight through the app's database, until 5D.3 adds them through the page. Each gets
-    /// its own company and listing. Returns when each was added, by symbol.
-    /// </summary>
-    private async Task<Dictionary<string, DateTimeOffset>> AddStocksAsync(
-        Guid watchlistId, params (string Symbol, string Mic, string CompanyName)[] stocks)
-    {
-        using var scope = _factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        var watchlist = await db.Watchlists.Include(w => w.Items).SingleAsync(w => w.WatchlistId == watchlistId);
-
-        var added = new Dictionary<string, DateTimeOffset>();
-        foreach (var (symbol, mic, companyName) in stocks)
-        {
-            var company = new Company(companyName, "US");
-            var listing = new StockListing(
-                company.CompanyId, new TickerSymbol(symbol), new ExchangeCode(mic), new CurrencyCode("USD"));
-            db.Companies.Add(company);
-            db.StockListings.Add(listing);
-            watchlist.AddStock(listing.StockListingId);
-            added[symbol] = watchlist.Items.Single(item => item.StockListingId == listing.StockListingId).AddedAtUtc;
-        }
-
-        await db.SaveChangesAsync();
-        return added;
-    }
-
-    /// <summary>
-    /// Six characters that make a made-up ticker unique: every test shares one database, and listings are unique per
-    /// exchange and symbol.
-    /// </summary>
-    private static string UniqueSuffix() => Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
-
-    /// <summary>Every market-data fake fails. The constructor's ResetFakes clears this for the next test.</summary>
-    private void FailAllMarketData()
-    {
-        var down = new MarketDataUnavailableException("Fake", MarketDataFailureReason.Unavailable, "Provider is down.");
-        _factory.Search.Failure = down;
-        _factory.Listings.Failure = down;
-        _factory.Profiles.Failure = down;
-        _factory.Quotes.Failure = down;
-        _factory.History.Failure = down;
-    }
 
     #endregion
 }

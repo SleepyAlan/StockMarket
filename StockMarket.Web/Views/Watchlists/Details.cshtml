@@ -20,23 +20,42 @@
     }
     else
     {
-      @* The search results' row: the whole row is one link to the stock's page *@
       <div class="list-group">
         @foreach (var stock in Model.Stocks)
         {
-          <a class="list-group-item list-group-item-action py-3"
-             asp-controller="Stocks" asp-action="Details" asp-route-mic="@stock.Mic" asp-route-symbol="@stock.Symbol">
-            <div class="row align-items-center g-2">
-              <div class="col-3 col-sm-2 fw-semibold text-break">@stock.Symbol</div>
+          @* The row highlights as one. The link covers it up to the Remove button, since a button can't sit inside
+             a link; keyboard focus outlines the link, and screen readers read the whole row as its text. *@
+          <div class="list-group-item list-group-item-action d-flex align-items-center gap-2 py-0 ps-0 pe-2">
+            @* overflow-hidden lets the link shrink, so a long name truncates instead of pushing the button out *@
+            <a class="flex-grow-1 overflow-hidden py-3 ps-3 pe-2 text-reset text-decoration-none"
+               asp-controller="Stocks" asp-action="Details" asp-route-mic="@stock.Mic" asp-route-symbol="@stock.Symbol">
+              <div class="row align-items-center g-2">
+                <div class="col-3 col-sm-2 fw-semibold text-break">@stock.Symbol</div>
 
-              @* overflow-hidden lets this column shrink, so a long name truncates instead of widening the row *@
-              <div class="col overflow-hidden">
-                <div class="text-truncate" title="@stock.CompanyName">@stock.CompanyName</div>
-                <div class="small text-body-secondary">Added @stock.AddedOn</div>
+                @* overflow-hidden lets this column shrink, so a long name truncates instead of widening the row *@
+                <div class="col overflow-hidden">
+                  <div class="text-truncate" title="@stock.CompanyName">@stock.CompanyName</div>
+                  <div class="small text-body-secondary">Added @stock.AddedOn</div>
+                </div>
+                <div class="col-auto small text-body-secondary">@stock.ExchangeName</div>
               </div>
-              <div class="col-auto small text-body-secondary">@stock.ExchangeName</div>
-            </div>
-          </a>
+            </a>
+
+            @* A POST with the antiforgery token the form tag helper adds. The stock is removed by the listing id in
+               the URL; the symbol is only the alert's text. *@
+            <form method="post" class="flex-shrink-0"
+                  asp-action="RemoveStock" asp-route-id="@Model.Id" asp-route-stockListingId="@stock.StockListingId">
+              <input type="hidden" name="symbol" value="@stock.Symbol" />
+              <button type="submit" class="btn btn-outline-secondary border-0" title="Remove @stock.Symbol">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 7h16" /><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                  <path d="M6 7l.9 12.1A2 2 0 0 0 8.9 21h6.2a2 2 0 0 0 2-1.9L18 7" /><path d="M10 11v6M14 11v6" />
+                </svg>
+                <span class="visually-hidden">Remove @stock.Symbol</span>
+              </button>
+            </form>
+          </div>
         }
       </div>
     }

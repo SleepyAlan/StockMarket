@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using StockMarket.Application.Abstractions.Persistence;
 using StockMarket.Domain.Entities;
+using StockMarket.Domain.Exceptions;
 using StockMarket.Domain.ValueObjects;
 using StockMarket.Infrastructure.Identity;
 using StockMarket.Infrastructure.Persistence.Queries;
@@ -86,7 +87,7 @@ public sealed class WatchlistPersistenceTests :
 
             // Verify the aggregate's loaded items are
             // available to enforce its business rules.
-            Assert.Throws<InvalidOperationException>(
+            Assert.Throws<StockAlreadyInWatchlistException>(
                 () => actual.AddStock(listing.StockListingId));
         }
     }
@@ -396,7 +397,7 @@ public sealed class WatchlistPersistenceTests :
     }
 
     [Fact]
-    public async Task RemoveStock_WhenStockNotExists_ThrowsInvalidOperationException()
+    public async Task RemoveStock_WhenStockNotExists_ThrowsStockNotInWatchlistException()
     {
         // Arrange
         Guid userId = Guid.CreateVersion7();
@@ -423,7 +424,7 @@ public sealed class WatchlistPersistenceTests :
             var actual = await repository.GetWatchlistByIdAsync(watchlist.WatchlistId);
 
             Assert.NotNull(actual);
-            Assert.Throws<InvalidOperationException>(
+            Assert.Throws<StockNotInWatchlistException>(
                 () => actual.RemoveStock(nonExistentStockId));
         }
     }
@@ -480,7 +481,7 @@ public sealed class WatchlistPersistenceTests :
     #region Aggregate AddStock Tests
 
     [Fact]
-    public async Task AddStock_WhenDuplicateStock_ThrowsInvalidOperationException()
+    public async Task AddStock_WhenDuplicateStock_ThrowsStockAlreadyInWatchlistException()
     {
         // Arrange
         Guid userId = Guid.CreateVersion7();
@@ -521,7 +522,7 @@ public sealed class WatchlistPersistenceTests :
             actual.AddStock(listing.StockListingId);
 
             // Add same stock second time - should throw
-            Assert.Throws<InvalidOperationException>(
+            Assert.Throws<StockAlreadyInWatchlistException>(
                 () => actual.AddStock(listing.StockListingId));
         }
     }
@@ -599,7 +600,7 @@ public sealed class WatchlistPersistenceTests :
             Assert.Equal(listing1.StockListingId, actual.Items.First().StockListingId);
 
             // Verify aggregate invariants still enforced
-            Assert.Throws<InvalidOperationException>(
+            Assert.Throws<StockAlreadyInWatchlistException>(
                 () => actual.AddStock(listing1.StockListingId));
         }
     }
