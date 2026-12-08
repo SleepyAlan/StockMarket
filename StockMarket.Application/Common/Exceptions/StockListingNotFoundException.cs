@@ -3,12 +3,17 @@
 namespace StockMarket.Application.Common.Exceptions;
 
 /// <summary>
-/// No stock listing has this id. Thrown by <c>AddStockToWatchlistHandler</c> before anything is saved.
+/// There's no listing for this stock: the catalogue doesn't list the symbol on that exchange, or the exchange isn't one
+/// of the supported ones. Thrown by <c>ResolveOrRegisterStockListingHandler</c> before anything is registered; adding
+/// the stock to a watchlist then answers 404.
 /// </summary>
+/// <remarks>
+/// It carries the stock the caller asked for, not an id: a stock that nobody has added yet has no listing, so no id.
+/// </remarks>
 public sealed class StockListingNotFoundException : Exception
 {
     public StockReference Stock { get; }
-    // Message: Stock listing 'ZZZZ' on 'XNAS' was not found.
+
     public StockListingNotFoundException(StockReference stock)
         : base($"Stock listing '{stock.Symbol}' on '{stock.Exchange}' was not found.")
     {

@@ -6,6 +6,10 @@ using StockMarket.Domain.Entities;
 
 namespace StockMarket.Application.Features.Stocks.ResolveOrRegisterStockListing;
 
+/// <summary>
+/// Finds the listing for a stock, registering it with its company first if nobody has added it before. Listings are
+/// shared by every user, and they're created only here, from what the providers have verified.
+/// </summary>
 public sealed class ResolveOrRegisterStockListingHandler
 {
     private readonly IStockCatalogRepository _repository;
@@ -25,6 +29,22 @@ public sealed class ResolveOrRegisterStockListingHandler
         _unitOfWork = unitOfWork;
     }
 
+    /// <summary>
+    /// Returns the stored listing's id. Otherwise checks the stock against the catalogue, reads its company profile,
+    /// and registers both with one save.
+    /// </summary>
+    /// <remarks>
+    /// A stored listing never calls the providers, so it can still be added while market data is down. Registration
+    /// saves on its own: if the caller's next step fails, the listing stays registered, which is harmless because
+    /// listings are shared.
+    /// </remarks>
+    /// <returns>The listing's id.</returns>
+    /// <exception cref="StockListingNotFoundException">
+    /// The exchange isn't supported, or the catalogue doesn't list the symbol on it. Nothing is registered.
+    /// </exception>
+    /// <exception cref="MarketDataUnavailableException">
+    /// A provider couldn't be reached to verify a new stock. Nothing is registered.
+    /// </exception>
     public async Task<Guid> HandleAsync(
         ResolveOrRegisterStockListingCommand command, CancellationToken cancellationToken = default)
     {
@@ -33,12 +53,12 @@ public sealed class ResolveOrRegisterStockListingHandler
         ArgumentNullException.ThrowIfNull(command.Stock.Symbol);
         ArgumentNullException.ThrowIfNull(command.Stock.Exchange);
 
-        if (!SupportedExchanges.IsSupported(command.Stock.Exchange))
-        {
-            throw new StockListingNotFoundException(command.Stock);
-        }
-
         var stock = command.Stock;
+
+        if (!SupportedExchanges.IsSupported(stock.Exchange))
+        {
+            throw new StockListingNotFoundException(stock);
+        }
 
         var existingId = await _repository
             .GetListingIdAsync(stock, cancellationToken);

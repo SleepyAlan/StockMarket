@@ -9,18 +9,16 @@ using StockMarket.Application.Features.Watchlists.GetWatchlists;
 using StockMarket.Application.Features.Watchlists.RemoveStockFromWatchlist;
 using StockMarket.Domain.Entities;
 using StockMarket.Domain.Exceptions;
-using StockMarket.Domain.ValueObjects;
 using StockMarket.Web.Extensions;
 using StockMarket.Web.Mapping;
 using StockMarket.Web.Models.Alerts;
 using StockMarket.Web.Models.Watchlists;
-using StockMarket.Web.Presentation;
 
 namespace StockMarket.Web.Controllers;
 
 /// <summary>
-/// The signed-in user's watchlists: the list with its create form, and each watchlist's own page, where its stocks can
-/// be removed. Ownership is checked by the Application handlers, never here.
+/// The signed-in user's watchlists: the list with its create form, each watchlist's own page, where its stocks can be
+/// removed, and adding a stock to one of them. Ownership is checked by the Application handlers, never here.
 /// </summary>
 /// <remarks>
 /// <c>[Authorize]</c> is on the class, so no action can be left open by mistake; a signed-out visitor is sent to
@@ -95,6 +93,20 @@ public sealed class WatchlistsController : Controller
         return await IndexViewAsync(newWatchlist, cancellationToken);
     }
 
+    /// <summary>
+    /// POST /watchlists/{id}/stocks: adds the stock named by the form's MIC and symbol to the watchlist, registering
+    /// its listing if it's new, then redirects to the stock's page with an alert.
+    /// </summary>
+    /// <remarks>
+    /// The MIC and symbol choose what's added, so they're parsed here and verified by the handler.
+    /// <paramref name="watchlistName"/> only names the watchlist in the alert, so it's trusted for nothing else; a
+    /// blank or over-long one gives "your watchlist". A stock that's already there counts as added, and when a
+    /// provider can't be reached to register a new one, the alert is a warning instead.
+    /// </remarks>
+    /// <returns>
+    /// A redirect to the stock's page; a 400 when the MIC or symbol can't be parsed; or an empty 404 when the watchlist
+    /// isn't the user's or the stock has no listing.
+    /// </returns>
     [HttpPost("{id:guid}/stocks")]
     public async Task<IActionResult> AddStock(
         Guid id,
@@ -124,14 +136,17 @@ public sealed class WatchlistsController : Controller
             _logger.LogMarketDataUnavailable(ex, "Add stock to watchlist");
             return RedirectToStockPage(stock);
         }
-        catch (StockAlreadyInWatchlistException) { } // Already there: same outcome as adding it.
+        catch (StockAlreadyInWatchlistException)
+        {
+            // Already there: same outcome as adding it.
+        }
 
-        var text = string.IsNullOrWhiteSpace(watchlistName)
+        var alertText = string.IsNullOrWhiteSpace(watchlistName)
             || watchlistName.Length > Watchlist.NameMaxLength
             ? $"{stock.Symbol} added to your watchlist."
             : $"{stock.Symbol} added to “{watchlistName}”.";
 
-        TempData.AddAlert(AlertLevel.Success, text);
+        TempData.AddAlert(AlertLevel.Success, alertText);
 
         return RedirectToStockPage(stock);
     }
@@ -208,6 +223,7 @@ public sealed class WatchlistsController : Controller
         return View(nameof(Index), model);
     }
 
+    /// <summary>A redirect to the stock's page, /stocks/{mic}/{symbol}, with the parsed uppercase values.</summary>
     private IActionResult RedirectToStockPage(StockReference stock)
     {
         return RedirectToAction(
