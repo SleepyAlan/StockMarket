@@ -102,7 +102,8 @@ public sealed class WatchlistsController : Controller
     {
         try
         {
-            await _removeStockFromWatchlist.HandleAsync(new RemoveStockFromWatchlistCommand(id, stockListingId), cancellationToken);
+            await _removeStockFromWatchlist
+                .HandleAsync(new RemoveStockFromWatchlistCommand(id, stockListingId), cancellationToken);
         }
         catch (WatchlistNotFoundException)
         {
@@ -114,7 +115,8 @@ public sealed class WatchlistsController : Controller
         }
 
         // Removed, or already gone
-        var symbolText = string.IsNullOrWhiteSpace(symbol) || symbol.Length > 20 ? "Stock" : symbol;
+        const int MaxSymbolLength = 20; // TickerSymbols longest acceptable length.
+        var symbolText = string.IsNullOrWhiteSpace(symbol) || symbol.Length > MaxSymbolLength ? "Stock" : symbol;
         TempData.AddAlert(AlertLevel.Success, $"{symbolText} removed from this watchlist.");
         return RedirectToAction(nameof(Details), new { id });
     }
