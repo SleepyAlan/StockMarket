@@ -39,7 +39,6 @@ public sealed class GetWatchlistDetailsHandler
     {
         // Validate input
         ArgumentNullException.ThrowIfNull(query, nameof(query));
-        if (query.WatchlistId == Guid.Empty) return null;
 
         var userId = _currentUser.UserId
             ?? throw new UnauthorizedAccessException("User must be authenticated.");
