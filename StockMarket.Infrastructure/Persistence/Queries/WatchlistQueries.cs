@@ -1,9 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using StockMarket.Application.Abstractions.Persistence;
 using StockMarket.Application.Common.Models.Watchlists;
-using System.Collections;
-using System.Reflection;
-using System.Timers;
 
 namespace StockMarket.Infrastructure.Persistence.Queries;
 
@@ -48,14 +45,13 @@ public sealed class WatchlistQueries : IWatchlistQueries
         Guid watchlistId,
         CancellationToken cancellationToken = default)
     {
-        // Get the watchlist name and id
-        string? watchListName = await _db.Watchlists
+        string? watchlistName = await _db.Watchlists
             .AsNoTracking()
             .Where(w => w.UserId == userId && w.WatchlistId == watchlistId)
             .Select(x => x.Name)
             .SingleOrDefaultAsync(cancellationToken);
 
-        if (watchListName is null) return null;
+        if (watchlistName is null) return null;
 
         // Get the stocks in the watchlist
         IReadOnlyList<WatchlistStock> stocks = await (
@@ -79,7 +75,7 @@ public sealed class WatchlistQueries : IWatchlistQueries
 
         return new WatchlistDetails(
             Id: watchlistId,
-            Name: watchListName,
+            Name: watchlistName,
             Stocks: stocks
         );
     }
