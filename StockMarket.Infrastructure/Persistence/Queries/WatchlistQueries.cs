@@ -70,8 +70,7 @@ public sealed class WatchlistQueries : IWatchlistQueries
                 listing.Exchange,
                 company.Name,
                 item.AddedAtUtc)
-            ).ToListAsync(cancellationToken)
-            ?? []; // Return an empty list if null
+            ).ToListAsync(cancellationToken);
 
         return new WatchlistDetails(
             Id: watchlistId,
