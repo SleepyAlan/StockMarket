@@ -4,6 +4,8 @@ using StockMarket.Application.Common.Exceptions;
 using StockMarket.Application.Features.Watchlists.CreateWatchlist;
 using StockMarket.Application.Features.Watchlists.GetWatchlistDetails;
 using StockMarket.Application.Features.Watchlists.GetWatchlists;
+using StockMarket.Application.Features.Watchlists.RemoveStockFromWatchlist;
+using StockMarket.Domain.Exceptions;
 using StockMarket.Web.Extensions;
 using StockMarket.Web.Mapping;
 using StockMarket.Web.Models.Alerts;
@@ -12,12 +14,12 @@ using StockMarket.Web.Models.Watchlists;
 namespace StockMarket.Web.Controllers;
 
 /// <summary>
-/// The signed-in user's watchlists: the list with its create form, and each watchlist's own page. Ownership is checked
-/// by the Application handlers, never here.
+/// The signed-in user's watchlists: the list with its create form, and each watchlist's own page, where its stocks can
+/// be removed. Ownership is checked by the Application handlers, never here.
 /// </summary>
 /// <remarks>
 /// <c>[Authorize]</c> is on the class, so no action can be left open by mistake; a signed-out visitor is sent to
-/// /account/login with a return URL. The global antiforgery filter covers the POST.
+/// /account/login with a return URL. The global antiforgery filter covers the POSTs.
 /// </remarks>
 [Authorize]
 [Route("watchlists")]
@@ -26,15 +28,18 @@ public sealed class WatchlistsController : Controller
     private readonly GetWatchlistsHandler _getWatchlists;
     private readonly CreateWatchlistHandler _createWatchlist;
     private readonly GetWatchlistDetailsHandler _getWatchlistDetails;
+    private readonly RemoveStockFromWatchlistHandler _removeStockFromWatchlist;
 
     public WatchlistsController(
         GetWatchlistsHandler getWatchlists,
         CreateWatchlistHandler createWatchlist,
-        GetWatchlistDetailsHandler getWatchlistDetails)
+        GetWatchlistDetailsHandler getWatchlistDetails,
+        RemoveStockFromWatchlistHandler removeStockFromWatchlist)
     {
         _getWatchlists = getWatchlists;
         _createWatchlist = createWatchlist;
         _getWatchlistDetails = getWatchlistDetails;
+        _removeStockFromWatchlist = removeStockFromWatchlist;
     }
 
     /// <summary>GET /watchlists: the user's watchlists, A to Z, and an empty create form.</summary>
@@ -77,6 +82,41 @@ public sealed class WatchlistsController : Controller
         }
 
         return await IndexViewAsync(newWatchlist, cancellationToken);
+    }
+
+    /// <summary>
+    /// POST /watchlists/{id}/stocks/{stockListingId}/remove: removes a stock from the watchlist, then redirects back to
+    /// it with a success alert.
+    /// </summary>
+    /// <remarks>
+    /// The stock is removed by the listing id in the URL. <paramref name="symbol"/> comes from the row's hidden field
+    /// and only names the stock in the alert, so it's trusted for nothing else; Razor encodes it when it's shown.
+    /// </remarks>
+    /// <returns>A redirect to the watchlist, or an empty 404 when it doesn't exist or isn't the user's.</returns>
+    [HttpPost("{id:guid}/stocks/{stockListingId:guid}/remove")]
+    public async Task<IActionResult> RemoveStock(
+        Guid id,
+        Guid stockListingId,
+        [FromForm] string? symbol,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _removeStockFromWatchlist.HandleAsync(new RemoveStockFromWatchlistCommand(id, stockListingId), cancellationToken);
+        }
+        catch (WatchlistNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (StockNotInWatchlistException)
+        {
+            // Already gone (a double-click or a stale tab): same outcome as removing it.
+        }
+
+        // Removed, or already gone
+        var symbolText = string.IsNullOrWhiteSpace(symbol) || symbol.Length > 20 ? "Stock" : symbol;
+        TempData.AddAlert(AlertLevel.Success, $"{symbolText} removed from this watchlist.");
+        return RedirectToAction(nameof(Details), new { id });
     }
 
     /// <summary>GET /watchlists/{id}: one of the user's watchlists, with its stocks.</summary>
