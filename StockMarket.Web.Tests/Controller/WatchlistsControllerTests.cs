@@ -3,10 +3,16 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
+using Microsoft.Extensions.Logging;
 using Moq;
 using StockMarket.Application.Abstractions.Identity;
 using StockMarket.Application.Abstractions.Persistence;
+using StockMarket.Application.Abstractions.StockMarketData;
+using StockMarket.Application.Common.Exceptions;
+using StockMarket.Application.Common.Models;
 using StockMarket.Application.Common.Models.Watchlists;
+using StockMarket.Application.Features.Stocks.ResolveOrRegisterStockListing;
+using StockMarket.Application.Features.Watchlists.AddStockToWatchlist;
 using StockMarket.Application.Features.Watchlists.CreateWatchlist;
 using StockMarket.Application.Features.Watchlists.GetWatchlistDetails;
 using StockMarket.Application.Features.Watchlists.GetWatchlists;
@@ -17,6 +23,8 @@ using StockMarket.Web.Controllers;
 using StockMarket.Web.Extensions;
 using StockMarket.Web.Models.Alerts;
 using StockMarket.Web.Models.Watchlists;
+using StockMarket.Web.Tests.Helpers;
+using static StockMarket.Web.Tests.Builders.StockDetailsTestData;
 
 namespace StockMarket.Web.Tests.Controller;
 
@@ -24,12 +32,20 @@ public sealed class WatchlistsControllerTests
 {
     private const string NameTaken = "You already have a watchlist with this name.";
     private const string StockRemoved = "Stock removed from this watchlist.";
+    private const string MsftAddedToTech = "MSFT added to “Tech”."; // U+201C and U+201D, as in the create alert
+    private const string MsftAdded = "MSFT added to your watchlist.";
+    private const string MsftNotAdded =
+        "MSFT wasn't added because stock data isn't available right now. Try again in a minute.";
 
     private readonly Guid _userId = Guid.NewGuid();
     private readonly Mock<IWatchlistQueries> _queriesMock = new();
     private readonly Mock<IWatchlistRepository> _repositoryMock = new();
     private readonly Mock<IUnitOfWork> _unitOfWorkMock = new();
     private readonly Mock<ICurrentUserService> _currentUserMock = new();
+    private readonly Mock<IStockCatalogRepository> _catalogMock = new();
+    private readonly Mock<IStockListingMetadataProvider> _listingProviderMock = new();
+    private readonly Mock<ICompanyProfileProvider> _profileProviderMock = new();
+    private readonly ListLogger<WatchlistsController> _logger = new();
     private readonly WatchlistsController _sut;
 
     public WatchlistsControllerTests()
@@ -46,8 +62,13 @@ public sealed class WatchlistsControllerTests
         var getWatchlistDetails = new GetWatchlistDetailsHandler(_queriesMock.Object, _currentUserMock.Object);
         var removeStock = new RemoveStockFromWatchlistHandler(
             _repositoryMock.Object, _currentUserMock.Object, _unitOfWorkMock.Object);
+        var resolveOrRegister = new ResolveOrRegisterStockListingHandler(
+            _catalogMock.Object, _listingProviderMock.Object, _profileProviderMock.Object, _unitOfWorkMock.Object);
+        var addStock = new AddStockToWatchlistHandler(
+            _repositoryMock.Object, resolveOrRegister, _currentUserMock.Object, _unitOfWorkMock.Object);
 
-        _sut = new WatchlistsController(getWatchlists, createWatchlist, getWatchlistDetails, removeStock)
+        _sut = new WatchlistsController(
+            getWatchlists, createWatchlist, getWatchlistDetails, removeStock, addStock, _logger)
         {
             // Alerts go into TempData; the provider only matters when a real request saves them.
             TempData = new TempDataDictionary(new DefaultHttpContext(), Mock.Of<ITempDataProvider>())
@@ -252,6 +273,337 @@ public sealed class WatchlistsControllerTests
 
         // Assert
         _queriesMock.Verify(x => x.GetDetailsAsync(_userId, watchlistId, cts.Token), Times.Once);
+    }
+
+    #endregion
+
+    #region AddStock
+
+    [Fact]
+    public void AddStock_IsAPostToTheStocksSubRouteOfAWatchlist()
+    {
+        // Assert: the stock travels in the form's fields, so the route names only the watchlist
+        typeof(WatchlistsController).GetMethod(nameof(WatchlistsController.AddStock))!
+            .Should().BeDecoratedWith<HttpPostAttribute>(attribute => attribute.Template == "{id:guid}/stocks");
+    }
+
+    [Fact]
+    public async Task AddStock_WithAStoredListing_AddsItAndSavesOnce()
+    {
+        // Arrange
+        var stockListingId = ArrangeStoredListing("MSFT");
+        var watchlist = ArrangeOwnWatchlist();
+
+        // Act
+        await _sut.AddStock(watchlist.WatchlistId, "XNAS", "MSFT", "Tech", CancellationToken.None);
+
+        // Assert
+        watchlist.Items.Should().ContainSingle(item => item.StockListingId == stockListingId);
+        _unitOfWorkMock.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task AddStock_WhenAdded_RedirectsToTheStockPageWithAnAlertNamingTheStockAndTheWatchlist()
+    {
+        // Arrange
+        ArrangeStoredListing("MSFT");
+        var watchlist = ArrangeOwnWatchlist();
+
+        // Act
+        var result = await _sut.AddStock(watchlist.WatchlistId, "XNAS", "MSFT", "Tech", CancellationToken.None);
+
+        // Assert: post/redirect/get, back to the page the form was on
+        AssertRedirectsToStockPage(result, "XNAS", "MSFT");
+        _sut.TempData.TakeAlerts().Should().Equal(new AlertMessage(AlertLevel.Success, MsftAddedToTech));
+    }
+
+    [Fact]
+    public async Task AddStock_WithANewListing_RegistersItThenAddsIt()
+    {
+        // Arrange: nobody has added MSFT yet; the catalogue lists it and it has a profile
+        var watchlist = ArrangeOwnWatchlist();
+        ArrangeNewListing("MSFT", "Microsoft Corporation");
+
+        // Act
+        var result = await _sut.AddStock(watchlist.WatchlistId, "XNAS", "MSFT", "Tech", CancellationToken.None);
+
+        // Assert
+        AssertRedirectsToStockPage(result, "XNAS", "MSFT");
+        _catalogMock.Verify(
+            x => x.AddStockListingAsync(
+                It.Is<StockListing>(listing => listing.Symbol.Value == "MSFT"), It.IsAny<CancellationToken>()),
+            Times.Once);
+        watchlist.Items.Should().ContainSingle();
+        _sut.TempData.TakeAlerts().Should().Equal(new AlertMessage(AlertLevel.Success, MsftAddedToTech));
+    }
+
+    [Fact]
+    public async Task AddStock_WithLowercaseMicAndSymbol_UsesTheParsedStockForTheRedirectAndTheAlert()
+    {
+        // Arrange
+        var stockListingId = ArrangeStoredListing("MSFT");
+        var watchlist = ArrangeOwnWatchlist();
+
+        // Act
+        var result = await _sut.AddStock(watchlist.WatchlistId, "xnas", "msft", "Tech", CancellationToken.None);
+
+        // Assert: the ticker's own uppercase form, never the raw field
+        AssertRedirectsToStockPage(result, "XNAS", "MSFT");
+        watchlist.Items.Should().ContainSingle(item => item.StockListingId == stockListingId);
+        _sut.TempData.TakeAlerts().Should().Equal(new AlertMessage(AlertLevel.Success, MsftAddedToTech));
+    }
+
+    [Fact]
+    public async Task AddStock_WhenTheStockIsAlreadyInTheWatchlist_RedirectsWithTheSameAlertAndSavesNothing()
+    {
+        // Arrange: a double-click's second POST, or a second tab, finds the stock already added
+        var stockListingId = ArrangeStoredListing("MSFT");
+        var watchlist = ArrangeOwnWatchlist(stockListingId);
+
+        // Act
+        var result = await _sut.AddStock(watchlist.WatchlistId, "XNAS", "MSFT", "Tech", CancellationToken.None);
+
+        // Assert
+        AssertRedirectsToStockPage(result, "XNAS", "MSFT");
+        _sut.TempData.TakeAlerts().Should().Equal(new AlertMessage(AlertLevel.Success, MsftAddedToTech));
+        watchlist.Items.Should().ContainSingle();
+        VerifyNothingSaved();
+    }
+
+    [Fact]
+    public async Task AddStock_ToAWatchlistThatDoesNotExist_ReturnsNotFoundWithoutLookingUpTheStock()
+    {
+        // Arrange: the repository mock returns null for any id it wasn't set up for
+        ArrangeNewListing("MSFT", "Microsoft Corporation");
+
+        // Act
+        var result = await _sut.AddStock(Guid.NewGuid(), "XNAS", "MSFT", "Tech", CancellationToken.None);
+
+        // Assert: an empty 404, which the status-code page turns into "Page not found"
+        result.Should().BeOfType<NotFoundResult>();
+        VerifyStockNeverLookedUp();
+        _sut.TempData.TakeAlerts().Should().BeEmpty();
+        VerifyNothingSaved();
+    }
+
+    [Fact]
+    public async Task AddStock_ToSomeoneElsesWatchlist_ReturnsNotFoundBeforeLookingUpTheStock()
+    {
+        // Arrange: their watchlist, and a stock that would be registered if the add got that far
+        var theirs = new Watchlist(Guid.NewGuid(), "Their list");
+        _repositoryMock
+            .Setup(x => x.GetWatchlistByIdAsync(theirs.WatchlistId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(theirs);
+        ArrangeNewListing("MSFT", "Microsoft Corporation");
+
+        // Act
+        var result = await _sut.AddStock(theirs.WatchlistId, "XNAS", "MSFT", "Their list", CancellationToken.None);
+
+        // Assert: the same answer as a watchlist that doesn't exist, given before any market data is asked for
+        result.Should().BeOfType<NotFoundResult>();
+        theirs.Items.Should().BeEmpty();
+        VerifyStockNeverLookedUp();
+        _sut.TempData.TakeAlerts().Should().BeEmpty();
+        VerifyNothingSaved();
+    }
+
+    [Fact]
+    public async Task AddStock_WhenTheStockIsNotListed_ReturnsNotFoundWithoutAnAlert()
+    {
+        // Arrange: not stored, and the catalogue doesn't list it (both mocks answer null by default)
+        var watchlist = ArrangeOwnWatchlist();
+
+        // Act
+        var result = await _sut.AddStock(watchlist.WatchlistId, "XNAS", "ZZZZ", "Tech", CancellationToken.None);
+
+        // Assert
+        result.Should().BeOfType<NotFoundResult>();
+        watchlist.Items.Should().BeEmpty();
+        _sut.TempData.TakeAlerts().Should().BeEmpty();
+        VerifyNothingSaved();
+    }
+
+    [Fact]
+    public async Task AddStock_OnAnUnsupportedExchange_ReturnsNotFoundWithoutCallingMarketData()
+    {
+        // Arrange: XLON is a well-formed MIC, but not one of the five US exchanges
+        var watchlist = ArrangeOwnWatchlist();
+
+        // Act
+        var result = await _sut.AddStock(watchlist.WatchlistId, "XLON", "VOD", "Tech", CancellationToken.None);
+
+        // Assert
+        result.Should().BeOfType<NotFoundResult>();
+        _listingProviderMock.Verify(
+            x => x.ResolveAsync(It.IsAny<StockReference>(), It.IsAny<CancellationToken>()), Times.Never);
+        _sut.TempData.TakeAlerts().Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(null, "MSFT")]
+    [InlineData("", "MSFT")]
+    [InlineData("XN", "MSFT")] // a MIC has four characters
+    [InlineData("XNAS", null)]
+    [InlineData("XNAS", "   ")]
+    [InlineData("XNAS", "M!SFT")] // '!' can't appear in a ticker
+    public async Task AddStock_WhenTheMicOrSymbolIsMalformed_ReturnsBadRequestWithoutReadingAnything(
+        string? mic, string? symbol)
+    {
+        // Arrange
+        var watchlist = ArrangeOwnWatchlist();
+
+        // Act
+        var result = await _sut.AddStock(watchlist.WatchlistId, mic, symbol, "Tech", CancellationToken.None);
+
+        // Assert: an empty 400, which the status-code page turns into "Bad request"
+        result.Should().BeOfType<BadRequestResult>();
+        _repositoryMock.Verify(
+            x => x.GetWatchlistByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        VerifyStockNeverLookedUp();
+        _sut.TempData.TakeAlerts().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AddStock_WhenMarketDataIsDown_RedirectsToTheStockPageWithAWarningAndAddsNothing()
+    {
+        // Arrange: a stock nobody has added, so adding it needs the catalogue, which is down
+        var watchlist = ArrangeOwnWatchlist();
+        ListingCheckFails(MarketDataFailureReason.Unavailable);
+
+        // Act
+        var result = await _sut.AddStock(watchlist.WatchlistId, "XNAS", "MSFT", "Tech", CancellationToken.None);
+
+        // Assert: not an error page; the stock page, with a warning saying what didn't happen
+        AssertRedirectsToStockPage(result, "XNAS", "MSFT");
+        _sut.TempData.TakeAlerts().Should().Equal(new AlertMessage(AlertLevel.Warning, MsftNotAdded));
+        watchlist.Items.Should().BeEmpty();
+        VerifyNothingSaved();
+    }
+
+    [Fact]
+    public async Task AddStock_WhenOnlyCompanyProfilesAreDown_WarnsTheSameWay()
+    {
+        // Arrange: the catalogue lists the stock, but registering it also needs its profile
+        var watchlist = ArrangeOwnWatchlist();
+        _listingProviderMock
+            .Setup(x => x.ResolveAsync(Stock("MSFT", "XNAS"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Listing("MSFT", "XNAS", name: "MICROSOFT CORP"));
+        _profileProviderMock
+            .Setup(x => x.GetCompanyProfileAsync(It.IsAny<StockReference>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(Failure(MarketDataFailureReason.RateLimited));
+
+        // Act
+        var result = await _sut.AddStock(watchlist.WatchlistId, "XNAS", "MSFT", "Tech", CancellationToken.None);
+
+        // Assert
+        AssertRedirectsToStockPage(result, "XNAS", "MSFT");
+        _sut.TempData.TakeAlerts().Should().Equal(new AlertMessage(AlertLevel.Warning, MsftNotAdded));
+        watchlist.Items.Should().BeEmpty();
+        VerifyNothingSaved();
+    }
+
+    [Theory]
+    [InlineData(MarketDataFailureReason.Unavailable, LogLevel.Warning)]
+    [InlineData(MarketDataFailureReason.RateLimited, LogLevel.Warning)]
+    [InlineData(MarketDataFailureReason.AccessDenied, LogLevel.Error)] // a key or plan problem needs a person
+    public async Task AddStock_WhenMarketDataIsDown_LogsTheFailureByReason(
+        MarketDataFailureReason reason, LogLevel expectedLevel)
+    {
+        // Arrange
+        var watchlist = ArrangeOwnWatchlist();
+        var failure = ListingCheckFails(reason);
+
+        // Act
+        await _sut.AddStock(watchlist.WatchlistId, "XNAS", "MSFT", "Tech", CancellationToken.None);
+
+        // Assert: through the shared logging rule, named for this operation
+        var entry = _logger.Entries.Should().ContainSingle(e => ReferenceEquals(e.Exception, failure)).Which;
+        entry.Level.Should().Be(expectedLevel);
+        entry.Message.Should().StartWith("Add stock to watchlist ");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task AddStock_WithoutAWatchlistName_UsesTheGenericAlert(string? watchlistName)
+    {
+        // Arrange: the name is display text from the form; the stock is still added to the watchlist in the URL
+        ArrangeStoredListing("MSFT");
+        var watchlist = ArrangeOwnWatchlist();
+
+        // Act
+        await _sut.AddStock(watchlist.WatchlistId, "XNAS", "MSFT", watchlistName, CancellationToken.None);
+
+        // Assert
+        watchlist.Items.Should().ContainSingle();
+        _sut.TempData.TakeAlerts().Should().Equal(new AlertMessage(AlertLevel.Success, MsftAdded));
+    }
+
+    [Fact]
+    public async Task AddStock_WithANameLongerThanAnyWatchlistName_UsesTheGenericAlert()
+    {
+        // Arrange: one character over Watchlist.NameMaxLength
+        ArrangeStoredListing("MSFT");
+        var watchlist = ArrangeOwnWatchlist();
+        var name = new string('n', Watchlist.NameMaxLength + 1);
+
+        // Act
+        await _sut.AddStock(watchlist.WatchlistId, "XNAS", "MSFT", name, CancellationToken.None);
+
+        // Assert
+        _sut.TempData.TakeAlerts().Should().Equal(new AlertMessage(AlertLevel.Success, MsftAdded));
+    }
+
+    [Fact]
+    public async Task AddStock_WithANameOfTheMaximumLength_NamesIt()
+    {
+        // Arrange: the longest name a watchlist can have
+        ArrangeStoredListing("MSFT");
+        var watchlist = ArrangeOwnWatchlist();
+        var name = new string('n', Watchlist.NameMaxLength);
+
+        // Act
+        await _sut.AddStock(watchlist.WatchlistId, "XNAS", "MSFT", name, CancellationToken.None);
+
+        // Assert
+        _sut.TempData.TakeAlerts().Should()
+            .Equal(new AlertMessage(AlertLevel.Success, $"MSFT added to “{name}”."));
+    }
+
+    [Fact]
+    public async Task AddStock_PassesCancellationTokenToTheHandler()
+    {
+        // Arrange
+        using var cts = new CancellationTokenSource();
+        ArrangeStoredListing("MSFT");
+        var watchlist = ArrangeOwnWatchlist();
+
+        // Act
+        await _sut.AddStock(watchlist.WatchlistId, "XNAS", "MSFT", "Tech", cts.Token);
+
+        // Assert
+        _repositoryMock.Verify(x => x.GetWatchlistByIdAsync(watchlist.WatchlistId, cts.Token), Times.Once);
+        _catalogMock.Verify(x => x.GetListingIdAsync(Stock("MSFT", "XNAS"), cts.Token), Times.Once);
+        _unitOfWorkMock.Verify(x => x.SaveChangesAsync(cts.Token), Times.Once);
+    }
+
+    [Fact]
+    public async Task AddStock_WhenSavingThrowsInvalidOperationException_LetsItPropagateWithoutAnAlert()
+    {
+        // Arrange: only the typed exceptions are outcomes; this is what an EF Core misuse looks like
+        ArrangeStoredListing("MSFT");
+        var watchlist = ArrangeOwnWatchlist();
+        _unitOfWorkMock
+            .Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("A second operation was started on this context instance."));
+
+        // Act
+        var act = () => _sut.AddStock(watchlist.WatchlistId, "XNAS", "MSFT", "Tech", CancellationToken.None);
+
+        // Assert: the alert is added only after the add has succeeded
+        await act.Should().ThrowExactlyAsync<InvalidOperationException>();
+        _sut.TempData.TakeAlerts().Should().BeEmpty();
     }
 
     #endregion
@@ -476,6 +828,61 @@ public sealed class WatchlistsControllerTests
     {
         _repositoryMock.Verify(x => x.AddAsync(It.IsAny<Watchlist>(), It.IsAny<CancellationToken>()), Times.Never);
         _unitOfWorkMock.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>A listing that someone already added, so adding it needs no market data. Returns its id.</summary>
+    private Guid ArrangeStoredListing(string symbol, string mic = "XNAS")
+    {
+        var stockListingId = Guid.NewGuid();
+        _catalogMock
+            .Setup(x => x.GetListingIdAsync(Stock(symbol, mic), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(stockListingId);
+        return stockListingId;
+    }
+
+    /// <summary>
+    /// A stock nobody has added yet: not stored, listed by the catalogue, with a profile, so adding it registers it.
+    /// </summary>
+    private void ArrangeNewListing(string symbol, string companyName, string mic = "XNAS")
+    {
+        _listingProviderMock
+            .Setup(x => x.ResolveAsync(Stock(symbol, mic), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Listing(symbol, mic, name: companyName.ToUpperInvariant()));
+        _profileProviderMock
+            .Setup(x => x.GetCompanyProfileAsync(Stock(symbol, mic), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Profile(name: companyName, symbol: symbol, mic: mic));
+    }
+
+    /// <summary>The catalogue fails for every stock, as during an outage. Returns the failure it throws.</summary>
+    private MarketDataUnavailableException ListingCheckFails(MarketDataFailureReason reason)
+    {
+        var failure = Failure(reason);
+        _listingProviderMock
+            .Setup(x => x.ResolveAsync(It.IsAny<StockReference>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(failure);
+        return failure;
+    }
+
+    /// <summary>A redirect to the stock's page, /stocks/{mic}/{symbol}: StocksController's Details action.</summary>
+    private static void AssertRedirectsToStockPage(IActionResult result, string mic, string symbol)
+    {
+        var redirect = result.Should().BeOfType<RedirectToActionResult>().Subject;
+        redirect.ActionName.Should().Be(nameof(StocksController.Details));
+        redirect.ControllerName.Should().Be("Stocks");
+        // Compared as text, which is how URL generation reads route values
+        Convert.ToString(redirect.RouteValues!["mic"]).Should().Be(mic);
+        Convert.ToString(redirect.RouteValues!["symbol"]).Should().Be(symbol);
+    }
+
+    /// <summary>Neither the stored listings nor the providers were asked about any stock.</summary>
+    private void VerifyStockNeverLookedUp()
+    {
+        _catalogMock.Verify(
+            x => x.GetListingIdAsync(It.IsAny<StockReference>(), It.IsAny<CancellationToken>()), Times.Never);
+        _listingProviderMock.Verify(
+            x => x.ResolveAsync(It.IsAny<StockReference>(), It.IsAny<CancellationToken>()), Times.Never);
+        _profileProviderMock.Verify(
+            x => x.GetCompanyProfileAsync(It.IsAny<StockReference>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     #endregion

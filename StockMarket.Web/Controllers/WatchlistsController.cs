@@ -1,15 +1,20 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using StockMarket.Application.Common.Exceptions;
+using StockMarket.Application.Common.Models;
+using StockMarket.Application.Features.Watchlists.AddStockToWatchlist;
 using StockMarket.Application.Features.Watchlists.CreateWatchlist;
 using StockMarket.Application.Features.Watchlists.GetWatchlistDetails;
 using StockMarket.Application.Features.Watchlists.GetWatchlists;
 using StockMarket.Application.Features.Watchlists.RemoveStockFromWatchlist;
+using StockMarket.Domain.Entities;
 using StockMarket.Domain.Exceptions;
+using StockMarket.Domain.ValueObjects;
 using StockMarket.Web.Extensions;
 using StockMarket.Web.Mapping;
 using StockMarket.Web.Models.Alerts;
 using StockMarket.Web.Models.Watchlists;
+using StockMarket.Web.Presentation;
 
 namespace StockMarket.Web.Controllers;
 
@@ -29,17 +34,23 @@ public sealed class WatchlistsController : Controller
     private readonly CreateWatchlistHandler _createWatchlist;
     private readonly GetWatchlistDetailsHandler _getWatchlistDetails;
     private readonly RemoveStockFromWatchlistHandler _removeStockFromWatchlist;
+    private readonly AddStockToWatchlistHandler _addStockToWatchlist;
+    private readonly ILogger<WatchlistsController> _logger;
 
     public WatchlistsController(
         GetWatchlistsHandler getWatchlists,
         CreateWatchlistHandler createWatchlist,
         GetWatchlistDetailsHandler getWatchlistDetails,
-        RemoveStockFromWatchlistHandler removeStockFromWatchlist)
+        RemoveStockFromWatchlistHandler removeStockFromWatchlist,
+        AddStockToWatchlistHandler addStockToWatchlist,
+        ILogger<WatchlistsController> logger)
     {
         _getWatchlists = getWatchlists;
         _createWatchlist = createWatchlist;
         _getWatchlistDetails = getWatchlistDetails;
         _removeStockFromWatchlist = removeStockFromWatchlist;
+        _addStockToWatchlist = addStockToWatchlist;
+        _logger = logger;
     }
 
     /// <summary>GET /watchlists: the user's watchlists, A to Z, and an empty create form.</summary>
@@ -82,6 +93,47 @@ public sealed class WatchlistsController : Controller
         }
 
         return await IndexViewAsync(newWatchlist, cancellationToken);
+    }
+
+    [HttpPost("{id:guid}/stocks")]
+    public async Task<IActionResult> AddStock(
+        Guid id,
+        [FromForm] string? mic,
+        [FromForm] string? symbol,
+        [FromForm] string? watchlistName,
+        CancellationToken cancellationToken)
+    {
+        if (!StockRoute.TryParse(mic, symbol, out StockReference? stock))
+        {
+            return BadRequest();
+        }
+
+        try
+        {
+            await _addStockToWatchlist
+                .HandleAsync(new AddStockToWatchlistCommand(id, stock), cancellationToken);
+        }
+        catch (Exception ex) when (ex is WatchlistNotFoundException or StockListingNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (MarketDataUnavailableException ex)
+        {
+            TempData.AddAlert(AlertLevel.Warning,
+                $"{stock.Symbol} wasn't added because stock data isn't available right now. Try again in a minute.");
+            _logger.LogMarketDataUnavailable(ex, "Add stock to watchlist");
+            return RedirectToStockPage(stock);
+        }
+        catch (StockAlreadyInWatchlistException) { } // Already there: same outcome as adding it.
+
+        var text = string.IsNullOrWhiteSpace(watchlistName)
+            || watchlistName.Length > Watchlist.NameMaxLength
+            ? $"{stock.Symbol} added to your watchlist."
+            : $"{stock.Symbol} added to “{watchlistName}”.";
+
+        TempData.AddAlert(AlertLevel.Success, text);
+
+        return RedirectToStockPage(stock);
     }
 
     /// <summary>
@@ -154,5 +206,12 @@ public sealed class WatchlistsController : Controller
                 await _getWatchlists.HandleAsync(new GetWatchlistsQuery(), cancellationToken),
                 newWatchlist);
         return View(nameof(Index), model);
+    }
+
+    private IActionResult RedirectToStockPage(StockReference stock)
+    {
+        return RedirectToAction(
+            nameof(StocksController.Details), "Stocks",
+            new { mic = stock.Exchange.Value, symbol = stock.Symbol.Value });
     }
 }
