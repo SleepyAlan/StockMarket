@@ -1,4 +1,6 @@
-﻿namespace StockMarket.Domain.Entities;
+﻿using StockMarket.Domain.Exceptions;
+
+namespace StockMarket.Domain.Entities;
 
 /// <summary>
 /// A user's named list of stock listings to follow, and the aggregate root for its items. Every change goes through
@@ -43,7 +45,7 @@ public class Watchlist
     /// The unique index on (WatchlistId, StockListingId) backs up the duplicate check in the database.
     /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="stockListingId"/> is empty.</exception>
-    /// <exception cref="InvalidOperationException">The listing is already in the watchlist.</exception>
+    /// <exception cref="StockAlreadyInWatchlistException">The listing is already in the watchlist.</exception>
     public void AddStock(Guid stockListingId)
     {
         if (stockListingId == Guid.Empty)
@@ -52,18 +54,18 @@ public class Watchlist
         }
         if (_items.Any(item => item.StockListingId == stockListingId))
         {
-            throw new InvalidOperationException("Stock listing is already in the watchlist.");
+            throw new StockAlreadyInWatchlistException(WatchlistId, stockListingId);
         }
 
         _items.Add(new WatchlistItem(WatchlistId, stockListingId));
     }
 
     /// <summary>Removes a listing from the watchlist.</summary>
-    /// <exception cref="InvalidOperationException">The listing isn't in the watchlist.</exception>
+    /// <exception cref="StockNotInWatchlistException">The listing isn't in the watchlist.</exception>
     public void RemoveStock(Guid stockListingId)
     {
         var itemToRemove = _items.FirstOrDefault(item => item.StockListingId == stockListingId)
-            ?? throw new InvalidOperationException("Stock listing is not in the watchlist.");
+            ?? throw new StockNotInWatchlistException(WatchlistId, stockListingId);
         _items.Remove(itemToRemove);
     }
 
