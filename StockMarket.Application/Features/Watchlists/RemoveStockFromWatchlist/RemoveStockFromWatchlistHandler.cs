@@ -42,7 +42,7 @@ public sealed class RemoveStockFromWatchlistHandler
         {
             throw new WatchlistNotFoundException(command.WatchlistId);
         }
-            
+
         watchlist.RemoveStock(command.StockListingId);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
     }

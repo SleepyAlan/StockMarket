@@ -34,12 +34,12 @@ public sealed class AddStockToWatchlistHandler
     /// The listing is already in the watchlist; nothing is saved.
     /// </exception>
     public async Task HandleAsync(
-        AddStockToWatchlistCommand command, 
+        AddStockToWatchlistCommand command,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command, nameof(command));
 
-        Guid userId = _currentUser.UserId ?? 
+        Guid userId = _currentUser.UserId ??
             throw new UnauthorizedAccessException("User must be authenticated.");
 
         var watchlist = await _repository

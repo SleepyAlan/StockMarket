@@ -12,7 +12,7 @@ public sealed class WatchlistNotFoundException : Exception
 {
     public Guid WatchlistId { get; }
     public WatchlistNotFoundException(Guid watchlistId)
-        :base($"Watchlist '{watchlistId}' was not found.")
+        : base($"Watchlist '{watchlistId}' was not found.")
     {
         WatchlistId = watchlistId;
     }
