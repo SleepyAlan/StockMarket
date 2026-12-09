@@ -26,11 +26,11 @@ public sealed class StockHeaderViewModel
         Symbol.FirstOrDefault(char.IsLetterOrDigit) is not default(char) and var x
             ? char.ToUpperInvariant(x).ToString() : string.Empty;
     public string PageTitle => Symbol != DisplayName ? $"{DisplayName} ({Symbol})" : Symbol;
-    public string? InWatchlistsText => WatchlistsThatContainsStockCount switch
+    public string? InWatchlistsText => WatchlistsThatContainStockCount switch
     {
         0 => null,
         1 => "In 1 watchlist",
-        _ => $"In {WatchlistsThatContainsStockCount} watchlists"
+        var n => $"In {n} watchlists"
     };
-    public int WatchlistsThatContainsStockCount => Watchlists?.Count(x => x.ContainsStock) ?? 0;
+    public int WatchlistsThatContainStockCount => Watchlists?.Count(x => x.ContainsStock) ?? 0;
 }
