@@ -96,6 +96,31 @@ public class StockListingPersistenceTests :
     }
 
     [Fact]
+    public async Task AddCompanyAsync_WithoutACountry_PersistsTheCountryAsNull()
+    {
+        // Arrange: a fund registered without a company profile, so its country is unknown
+        var company = new Company("SPDR S&P 500 ETF TRUST", null);
+
+        // Act: the column has to accept NULL, which takes the migration
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var repository = new StockCatalogRepository(db);
+            await repository.AddCompanyAsync(company);
+            await db.SaveChangesAsync();
+        }
+
+        // Assert: verify persistence with new DbContext
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var persistedCompany = await db.Companies
+                .SingleOrDefaultAsync(c => c.CompanyId == company.CompanyId);
+
+            Assert.NotNull(persistedCompany);
+            Assert.Null(persistedCompany.CountryCode);
+        }
+    }
+
+    [Fact]
     public async Task AddStockListingAsync_WhenValidListing_Persists()
     {
         // Arrange

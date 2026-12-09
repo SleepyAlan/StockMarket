@@ -83,14 +83,14 @@ public sealed class ResolveOrRegisterStockListingHandler
         var profile = await _companyProfileProvider
             .GetCompanyProfileAsync(stock, cancellationToken);
 
-        if (profile is null ||
-            profile.Stock != stock ||
-            string.IsNullOrWhiteSpace(profile.Name) ||
-            string.IsNullOrWhiteSpace(profile.CountryCode))
+        if (profile is not null && profile.Stock != stock)
         {
             throw new InvalidOperationException(
-                "Verified company information is unavailable.");
+                "The profile provider returned a different stock listing.");
         }
+        var profileName = !string.IsNullOrWhiteSpace(profile?.Name) ? profile.Name :
+            !string.IsNullOrWhiteSpace(verified.Name) ? verified.Name :
+            stock.Symbol.Value;
 
         // Reduces concurrent inserts, but does not eliminate the possibility
         // of a race condition. Ensure in repository/database enforces uniqueness.
@@ -102,16 +102,14 @@ public sealed class ResolveOrRegisterStockListingHandler
             return existingId.Value;
         }
 
-        var company = new Company(
-            profile.Name,
-            profile.CountryCode);
+        var company = new Company(profileName, profile?.CountryCode);
 
         company.UpdateCompanyProfile(
-            profile.Name,
-            profile.Sector,
-            profile.Industry,
-            profile.Description,
-            profile.WebsiteUrl);
+            profileName,
+            profile?.Sector,
+            profile?.Industry,
+            profile?.Description,
+            profile?.WebsiteUrl);
 
         var listing = new StockListing(
             company.CompanyId,

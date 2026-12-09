@@ -278,178 +278,149 @@ public class ResolveOrRegisterStockListingHandlerTests
 
     #endregion
 
-    #region Company Profile Validation Tests
+    #region Company Profile Tests
 
     [Fact]
-    public async Task HandleAsync_WhenProfileIsNull_ThrowsInvalidOperationException()
+    public async Task HandleAsync_WhenProfileIsMissing_RegistersACompanyWithTheCataloguesNameAndNoCountry()
     {
-        // Arrange
-        var symbol = new TickerSymbol("AAPL");
-        var exchange = new ExchangeCode("XNAS");
-        var stock = new StockReference(symbol, exchange);
-        var command = new ResolveOrRegisterStockListingCommand(stock);
-
+        // Arrange: SPY has no profile, like most ETFs, but the catalogue still names it
+        var stock = new StockReference(new TickerSymbol("SPY"), new ExchangeCode("ARCX"));
         var verified = new VerifiedStockListing(
-            stock, new CurrencyCode("USD"),
-            "AAPL", "Provider");
-
-        _repositoryMock
-            .Setup(r => r.GetListingIdAsync(stock, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Guid?)null);
-
-        _stockListingProviderMock
-            .Setup(p => p.ResolveAsync(stock, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(verified);
-
-        _companyProfileProviderMock
-            .Setup(p => p.GetCompanyProfileAsync(stock, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((CompanyProfileResult?)null);
+            stock, new CurrencyCode("USD"), "SPY", "Provider", Name: "SPDR S&P 500 ETF TRUST");
+        ArrangeUnregisteredStock(verified, profile: null);
+        var registration = CaptureRegistration();
 
         // Act
-        var act = () => _sut.HandleAsync(command, CancellationToken.None);
+        await _sut.HandleAsync(new ResolveOrRegisterStockListingCommand(stock), CancellationToken.None);
 
-        // Assert
-        await act.Should().ThrowAsync<InvalidOperationException>();
+        // Assert: the name as the catalogue gives it, and no country guessed from the exchange. BeEquivalentTo
+        // compares only the members named here.
+        registration.Company.Should().BeEquivalentTo(new
+        {
+            Name = "SPDR S&P 500 ETF TRUST",
+            CountryCode = (string?)null,
+            Sector = (string?)null,
+            Industry = (string?)null,
+            Description = (string?)null,
+            Website = (string?)null
+        });
     }
 
     [Fact]
-    public async Task HandleAsync_WhenProfileStockMismatches_ThrowsInvalidOperationException()
+    public async Task HandleAsync_WhenProfileIsMissing_RegistersTheListingUnderTheNewCompanyAndReturnsItsId()
     {
         // Arrange
-        var symbol = new TickerSymbol("AAPL");
-        var exchange = new ExchangeCode("XNAS");
-        var stock = new StockReference(symbol, exchange);
-        var command = new ResolveOrRegisterStockListingCommand(stock);
-
-        var verified = new VerifiedStockListing(
-            stock,
-            new CurrencyCode("USD"),
-            "AAPL",
-            "Provider");
-
-        var differentSymbol = new TickerSymbol("MSFT");
-        var differentStock = new StockReference(differentSymbol, exchange);
-        var profile = new CompanyProfileResult(
-            differentStock,
-            "Apple Inc.",
-            "US",
-            "Technology",
-            "Consumer Electronics",
-            "Apple designs and manufactures devices.",
-            "https://www.apple.com");
-
-        _repositoryMock
-            .Setup(r => r.GetListingIdAsync(stock, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Guid?)null);
-
-        _stockListingProviderMock
-            .Setup(p => p.ResolveAsync(stock, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(verified);
-
-        _companyProfileProviderMock
-            .Setup(p => p.GetCompanyProfileAsync(stock, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(profile);
+        var stock = new StockReference(new TickerSymbol("SPY"), new ExchangeCode("ARCX"));
+        var currency = new CurrencyCode("USD");
+        var verified = new VerifiedStockListing(stock, currency, "SPY", "Provider", Name: "SPDR S&P 500 ETF TRUST");
+        ArrangeUnregisteredStock(verified, profile: null);
+        var registration = CaptureRegistration();
 
         // Act
-        var act = () => _sut.HandleAsync(command, CancellationToken.None);
+        var result = await _sut.HandleAsync(new ResolveOrRegisterStockListingCommand(stock), CancellationToken.None);
 
-        // Assert
-        await act.Should().ThrowAsync<InvalidOperationException>();
+        // Assert: both saved together, and the id returned is the new listing's
+        registration.Company.Should().NotBeNull();
+        registration.Listing.Should().BeEquivalentTo(new
+        {
+            CompanyId = registration.Company!.CompanyId,
+            Symbol = stock.Symbol,
+            Exchange = stock.Exchange,
+            Currency = currency
+        });
+        result.Should().Be(registration.Listing!.StockListingId);
+        _unitOfWorkMock.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    public async Task HandleAsync_WhenProfileNameInvalid_ThrowsInvalidOperationException(string? name)
+    public async Task HandleAsync_WhenProfileAndCatalogueNameAreMissing_UsesTheSymbolAsTheCompanyName(
+        string? catalogueName)
     {
         // Arrange
-        var symbol = new TickerSymbol("AAPL");
-        var exchange = new ExchangeCode("XNAS");
-        var stock = new StockReference(symbol, exchange);
-        var command = new ResolveOrRegisterStockListingCommand(stock);
-
-        var verified = new VerifiedStockListing(
-            stock,
-            new CurrencyCode("USD"),
-            "AAPL",
-            "Provider");
-
-        var profile = new CompanyProfileResult(
-            stock,
-            name!,
-            "US",
-            "Technology",
-            "Consumer Electronics",
-            "Apple designs and manufactures devices.",
-            "https://www.apple.com");
-
-        _repositoryMock
-            .Setup(r => r.GetListingIdAsync(stock, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Guid?)null);
-
-        _stockListingProviderMock
-            .Setup(p => p.ResolveAsync(stock, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(verified);
-
-        _companyProfileProviderMock
-            .Setup(p => p.GetCompanyProfileAsync(stock, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(profile);
+        var stock = new StockReference(new TickerSymbol("SPY"), new ExchangeCode("ARCX"));
+        var verified = new VerifiedStockListing(stock, new CurrencyCode("USD"), "SPY", "Provider", catalogueName);
+        ArrangeUnregisteredStock(verified, profile: null);
+        var registration = CaptureRegistration();
 
         // Act
-        var act = () => _sut.HandleAsync(command, CancellationToken.None);
+        await _sut.HandleAsync(new ResolveOrRegisterStockListingCommand(stock), CancellationToken.None);
 
-        // Assert
-        await act.Should()
-            .ThrowAsync<InvalidOperationException>()
-            .WithMessage("Verified company information is unavailable.");
+        // Assert: the last resort, the same one the stock page's header falls back to
+        registration.Company.Should().BeEquivalentTo(new { Name = "SPY" });
     }
 
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    public async Task HandleAsync_WhenProfileCountryCodeInvalid_ThrowsInvalidOperationException(
+    public async Task HandleAsync_WhenProfileNameIsBlank_UsesTheCataloguesName(string? profileName)
+    {
+        // Arrange
+        var stock = new StockReference(new TickerSymbol("AAPL"), new ExchangeCode("XNAS"));
+        var verified = new VerifiedStockListing(stock, new CurrencyCode("USD"), "AAPL", "Provider", "APPLE INC");
+        var profile = new CompanyProfileResult(
+            stock, profileName!, "US", "Technology", Sector: null, Description: null, WebsiteUrl: null);
+        ArrangeUnregisteredStock(verified, profile);
+        var registration = CaptureRegistration();
+
+        // Act
+        await _sut.HandleAsync(new ResolveOrRegisterStockListingCommand(stock), CancellationToken.None);
+
+        // Assert
+        registration.Company.Should().BeEquivalentTo(new { Name = "APPLE INC" });
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task HandleAsync_WhenProfileHasNoCountry_KeepsTheProfileAndLeavesTheCountryUnknown(
         string? countryCode)
     {
         // Arrange
-        var symbol = new TickerSymbol("AAPL");
-        var exchange = new ExchangeCode("XNAS");
-        var stock = new StockReference(symbol, exchange);
-        var command = new ResolveOrRegisterStockListingCommand(stock);
-
-        var verified = new VerifiedStockListing(
-            stock,
-            new CurrencyCode("USD"),
-            "AAPL",
-            "Provider");
-
+        var stock = new StockReference(new TickerSymbol("AAPL"), new ExchangeCode("XNAS"));
+        var verified = new VerifiedStockListing(stock, new CurrencyCode("USD"), "AAPL", "Provider", "APPLE INC");
         var profile = new CompanyProfileResult(
-            stock,
-            "Apple Inc.",
-            countryCode,
-            "Technology",
-            "Consumer Electronics",
-            "Apple designs and manufactures devices.",
-            "https://www.apple.com");
-
-        _repositoryMock
-            .Setup(r => r.GetListingIdAsync(stock, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Guid?)null);
-
-        _stockListingProviderMock
-            .Setup(p => p.ResolveAsync(stock, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(verified);
-
-        _companyProfileProviderMock
-            .Setup(p => p.GetCompanyProfileAsync(stock, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(profile);
+            stock, "Apple Inc", countryCode, "Technology", Sector: null, Description: null,
+            WebsiteUrl: "https://www.apple.com/");
+        ArrangeUnregisteredStock(verified, profile);
+        var registration = CaptureRegistration();
 
         // Act
-        var act = () => _sut.HandleAsync(command, CancellationToken.None);
+        await _sut.HandleAsync(new ResolveOrRegisterStockListingCommand(stock), CancellationToken.None);
+
+        // Assert: the profile still wins for the name and the other fields
+        registration.Company.Should().BeEquivalentTo(new
+        {
+            Name = "Apple Inc",
+            CountryCode = (string?)null,
+            Industry = "Technology",
+            Website = "https://www.apple.com/"
+        });
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenProfileIsForADifferentStock_ThrowsInvalidOperationExceptionAndRegistersNothing()
+    {
+        // Arrange: a provider bug, since a profile should describe the stock it was asked for
+        var stock = new StockReference(new TickerSymbol("AAPL"), new ExchangeCode("XNAS"));
+        var verified = new VerifiedStockListing(stock, new CurrencyCode("USD"), "AAPL", "Provider", "APPLE INC");
+        var otherStock = new StockReference(new TickerSymbol("MSFT"), new ExchangeCode("XNAS"));
+        var profile = new CompanyProfileResult(
+            otherStock, "Microsoft Corporation", "US", "Technology", Sector: null, Description: null,
+            WebsiteUrl: null);
+        ArrangeUnregisteredStock(verified, profile);
+
+        // Act
+        var act = () => _sut.HandleAsync(new ResolveOrRegisterStockListingCommand(stock), CancellationToken.None);
 
         // Assert
-        await act.Should().ThrowAsync<InvalidOperationException>();
+        await act.Should().ThrowExactlyAsync<InvalidOperationException>()
+            .WithMessage("The profile provider returned a different stock listing.");
+        VerifyNothingRegistered();
     }
 
     [Fact]
@@ -841,6 +812,51 @@ public class ResolveOrRegisterStockListingHandlerTests
         _unitOfWorkMock.Verify(
             u => u.SaveChangesAsync(It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    /// <summary>
+    /// A stock nobody has registered: no stored listing, the catalogue's entry for it, and its profile, where null
+    /// means the provider has none.
+    /// </summary>
+    private void ArrangeUnregisteredStock(VerifiedStockListing verified, CompanyProfileResult? profile)
+    {
+        _repositoryMock
+            .Setup(r => r.GetListingIdAsync(verified.Stock, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid?)null);
+
+        _stockListingProviderMock
+            .Setup(p => p.ResolveAsync(verified.Stock, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(verified);
+
+        _companyProfileProviderMock
+            .Setup(p => p.GetCompanyProfileAsync(verified.Stock, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(profile);
+    }
+
+    /// <summary>What the handler handed the repository; <see cref="CaptureRegistration"/> fills it in.</summary>
+    private sealed class Registration
+    {
+        public Company? Company { get; set; }
+
+        public StockListing? Listing { get; set; }
+    }
+
+    /// <summary>Records the company and listing the handler adds, so a test can check what would be saved.</summary>
+    private Registration CaptureRegistration()
+    {
+        var registration = new Registration();
+
+        _repositoryMock
+            .Setup(r => r.AddCompanyAsync(It.IsAny<Company>(), It.IsAny<CancellationToken>()))
+            .Callback<Company, CancellationToken>((company, _) => registration.Company = company)
+            .Returns(Task.CompletedTask);
+
+        _repositoryMock
+            .Setup(r => r.AddStockListingAsync(It.IsAny<StockListing>(), It.IsAny<CancellationToken>()))
+            .Callback<StockListing, CancellationToken>((listing, _) => registration.Listing = listing)
+            .Returns(Task.CompletedTask);
+
+        return registration;
     }
 
     #endregion

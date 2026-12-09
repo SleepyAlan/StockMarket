@@ -19,7 +19,7 @@ public sealed class CompanyConfiguration : IEntityTypeConfiguration<Company>
             .HasMaxLength(200);
 
         builder.Property(x => x.CountryCode)
-            .IsRequired()
+            .IsRequired(false)
             .HasMaxLength(2);
 
         builder.Property(x => x.Sector)

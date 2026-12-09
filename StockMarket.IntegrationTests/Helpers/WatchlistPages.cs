@@ -214,6 +214,17 @@ public static class WatchlistPages
         return StockUrl(symbol, mic);
     }
 
+    /// <summary>
+    /// Lists a stock in the fake catalogue under <paramref name="catalogueName"/> with no company profile, as Finnhub
+    /// lists SPY and most ETFs, so a first add has only the catalogue to register it from. Returns the stock's page.
+    /// </summary>
+    public static string ListInCatalogueWithoutProfile(
+        this StockMarketWebFactory factory, string symbol, string mic, string catalogueName)
+    {
+        factory.Listings.Add(symbol, new ExchangeCode(mic), name: catalogueName);
+        return StockUrl(symbol, mic);
+    }
+
     /// <summary>A stock's page: /stocks/{mic}/{symbol}.</summary>
     public static string StockUrl(string symbol, string mic) => $"/stocks/{mic}/{symbol}";
 

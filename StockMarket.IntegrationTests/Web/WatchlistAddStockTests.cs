@@ -9,10 +9,10 @@ using static StockMarket.IntegrationTests.Helpers.WatchlistPages;
 namespace StockMarket.IntegrationTests.Web;
 
 /// <summary>
-/// Adding a stock to a watchlist through the whole pipeline: registering a listing the first time anyone adds it, the
-/// redirect back to the stock's page with its alert, a stock that's already there, market data that's down, stocks
-/// that can't be found or can't be parsed, another account's watchlist, the antiforgery token and the sign-in
-/// redirect.
+/// Adding a stock to a watchlist through the whole pipeline: registering a listing the first time anyone adds it, with
+/// or without a company profile, the redirect back to the stock's page with its alert, a stock that's already there,
+/// market data that's down, stocks that can't be found or can't be parsed, another account's watchlist, the
+/// antiforgery token and the sign-in redirect.
 /// </summary>
 /// <remarks>
 /// These tests post the fields the stock page's Add menu sends, with a token from the watchlists page: that page reads
@@ -140,6 +140,47 @@ public sealed class WatchlistAddStockTests
         var raw = await (await browser.GetAsync(stockUrl)).Content.ReadAsStringAsync();
         raw.Should().Contain("&lt;b&gt;Tech&lt;/b&gt;");
         raw.Should().NotContain("<b>Tech</b>");
+    }
+
+    #endregion
+
+    #region Without a company profile
+
+    [Fact]
+    public async Task AddStock_NewStockWithoutAProfile_RedirectsToItsPageShowingItAdded()
+    {
+        // Arrange: listed in the catalogue with no company profile, as SPY and most ETFs are
+        var (browser, id) = await _factory.SignedInWithWatchlistAsync("Funds");
+        var symbol = NewSymbol();
+        var stockUrl = _factory.ListInCatalogueWithoutProfile(symbol, "ARCX", "OMEGA S&P 500 ETF TRUST");
+
+        // Act
+        var response = await SubmitAddAsync(browser, id, symbol, "ARCX", "Funds");
+
+        // Assert: the success alert rather than an error page, and the menu button now counts the watchlist
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        response.Headers.Location!.OriginalString.Should().Be(stockUrl);
+        var page = await ReadOkPageAsync(browser, stockUrl);
+        page.Should().Contain($"{symbol} added to “Funds”.");
+        WatchlistMenuButton(page).Should().Be("In 1 watchlist");
+    }
+
+    [Fact]
+    public async Task AddStock_NewStockWithoutAProfile_RegistersItUnderTheCataloguesName()
+    {
+        // Arrange
+        var (browser, id) = await _factory.SignedInWithWatchlistAsync("Funds");
+        var symbol = NewSymbol();
+        _factory.ListInCatalogueWithoutProfile(symbol, "ARCX", "OMEGA S&P 500 ETF TRUST");
+
+        // Act
+        await SubmitAddAsync(browser, id, symbol, "ARCX", "Funds");
+
+        // Assert: the row shows the name exactly as the catalogue gives it, uppercase included
+        (await _factory.IsRegisteredAsync(symbol, "ARCX")).Should().BeTrue();
+        var row = StockRows(await ReadOkPageAsync(browser, DetailsUrl(id))).Should().ContainSingle().Which;
+        row.Href.Should().Be($"/stocks/ARCX/{symbol}");
+        row.Text.Should().StartWith($"{symbol} OMEGA S&P 500 ETF TRUST Added ");
     }
 
     #endregion
