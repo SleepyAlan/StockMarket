@@ -3,16 +3,21 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Moq;
+using StockMarket.Application.Abstractions.Identity;
+using StockMarket.Application.Abstractions.Persistence;
 using StockMarket.Application.Abstractions.StockMarketData;
 using StockMarket.Application.Common.Exceptions;
 using StockMarket.Application.Common.Models;
 using StockMarket.Application.Common.Models.MarketData;
+using StockMarket.Application.Common.Models.Watchlists;
 using StockMarket.Application.Features.Stocks.GetStockDetails;
 using StockMarket.Application.Features.Stocks.SearchStocks;
+using StockMarket.Application.Features.Watchlists.GetWatchlistMemberships;
 using StockMarket.Domain.ValueObjects;
 using StockMarket.Web.Controllers;
 using StockMarket.Web.Models.Stocks;
 using StockMarket.Web.Tests.Helpers;
+using System.Security.Claims;
 using static StockMarket.Web.Tests.Builders.StockDetailsTestData;
 
 namespace StockMarket.Web.Tests.Controller;
@@ -29,6 +34,8 @@ public sealed class StocksControllerTests
     private readonly Mock<IStockListingMetadataProvider> _listingProviderMock = new();
     private readonly Mock<ICompanyProfileProvider> _profileProviderMock = new();
     private readonly Mock<IQuoteProvider> _quoteProviderMock = new();
+    private readonly Mock<IWatchlistQueries> _watchlistQueriesMock = new();
+    private readonly Mock<ICurrentUserService> _currentUserMock = new();
     private readonly ListLogger<StocksController> _logger = new();
     private readonly StocksController _sut;
 
@@ -46,8 +53,11 @@ public sealed class StocksControllerTests
         var searchHandler = new SearchStocksHandler(_searchProviderMock.Object, _listingProviderMock.Object);
         var detailsHandler = new GetStockDetailsHandler(
             _listingProviderMock.Object, _profileProviderMock.Object, _quoteProviderMock.Object);
+        var watchlistsHandler = new GetWatchlistMembershipsHandler(
+            _watchlistQueriesMock.Object, _currentUserMock.Object);
 
-        _sut = new StocksController(searchHandler, detailsHandler, _logger);
+        // No HttpContext, so nobody is signed in unless a test calls SignIn.
+        _sut = new StocksController(searchHandler, detailsHandler, watchlistsHandler, _logger);
     }
 
     #region Search: landing and validation
@@ -448,6 +458,166 @@ public sealed class StocksControllerTests
 
     #endregion
 
+    #region Details: watchlists
+
+    [Fact]
+    public async Task Details_WithoutAnHttpContext_HasNoWatchlistsAndDoesNotReadThem()
+    {
+        // Arrange: without an HttpContext, User is null, so the signed-in check has to be null-safe
+        ArrangeApple();
+
+        // Act
+        var result = await _sut.Details("XNAS", "AAPL", CancellationToken.None);
+
+        // Assert
+        var (_, model) = UnwrapDetails(result);
+        model.Header.Watchlists.Should().BeNull();
+        VerifyNoWatchlistRead();
+    }
+
+    [Fact]
+    public async Task Details_WhenSignedOut_HasNoWatchlistsAndDoesNotReadThem()
+    {
+        // Arrange: a visitor as the app sees one, a principal whose identity isn't authenticated
+        ArrangeApple();
+        _sut.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity()) }
+        };
+
+        // Act
+        var result = await _sut.Details("XNAS", "AAPL", CancellationToken.None);
+
+        // Assert
+        var (_, model) = UnwrapDetails(result);
+        model.Header.Watchlists.Should().BeNull();
+        VerifyNoWatchlistRead();
+    }
+
+    [Fact]
+    public async Task Details_WhenSignedIn_ReadsTheUsersWatchlistsForTheVerifiedStock()
+    {
+        // Arrange
+        using var cts = new CancellationTokenSource();
+        ArrangeApple();
+        var userId = SignIn();
+
+        // Act: lowercase route values, as a typed URL can have
+        await _sut.Details("xnas", "aapl", cts.Token);
+
+        // Assert: the verified listing's uppercase reference, and the action's token
+        _watchlistQueriesMock.Verify(
+            x => x.GetMembershipsAsync(userId, Stock("AAPL", "XNAS"), cts.Token), Times.Once);
+    }
+
+    [Fact]
+    public async Task Details_WhenSignedIn_ShowsTheWatchlistsInTheQuerysOrder()
+    {
+        // Arrange: not A to Z, so any sorting on the way would show
+        ArrangeApple();
+        var userId = SignIn();
+        var tech = new WatchlistMembership(Guid.NewGuid(), "Tech", ContainsStock: true);
+        var dividends = new WatchlistMembership(Guid.NewGuid(), "Dividend picks", ContainsStock: false);
+        HasWatchlists(userId, tech, dividends);
+
+        // Act
+        var result = await _sut.Details("XNAS", "AAPL", CancellationToken.None);
+
+        // Assert
+        var (_, model) = UnwrapDetails(result);
+        model.Header.Watchlists.Should().NotBeNull();
+        model.Header.Watchlists!.Select(w => (w.Id, w.Name, w.ContainsStock)).Should().Equal(
+            (tech.Id, "Tech", true),
+            (dividends.Id, "Dividend picks", false));
+    }
+
+    [Fact]
+    public async Task Details_WhenSignedInWithNoWatchlists_HasAnEmptyList()
+    {
+        // Arrange: SignIn gives the user no watchlists
+        ArrangeApple();
+        SignIn();
+
+        // Act
+        var result = await _sut.Details("XNAS", "AAPL", CancellationToken.None);
+
+        // Assert: empty, not null, so the page offers to create one rather than to log in
+        var (_, model) = UnwrapDetails(result);
+        model.Header.Watchlists.Should().NotBeNull().And.BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("XNAS", "A!B")] // can't be parsed
+    [InlineData("XNAS", "ZZZZ")] // not listed
+    [InlineData("XLON", "VOD")] // exchange not supported
+    public async Task Details_WhenSignedInWithoutAListing_Returns404WithoutReadingWatchlists(string mic, string symbol)
+    {
+        // Arrange
+        SignIn();
+
+        // Act
+        var result = await _sut.Details(mic, symbol, CancellationToken.None);
+
+        // Assert
+        var (view, _) = UnwrapError(result);
+        view.StatusCode.Should().Be(StatusCodes.Status404NotFound);
+        VerifyNoWatchlistRead();
+    }
+
+    [Fact]
+    public async Task Details_WhenSignedInAndListingCannotBeVerified_Returns503WithoutReadingWatchlists()
+    {
+        // Arrange
+        SignIn();
+        VerificationFails(MarketDataFailureReason.Unavailable);
+
+        // Act
+        var result = await _sut.Details("XNAS", "AAPL", CancellationToken.None);
+
+        // Assert
+        var (view, _) = UnwrapError(result);
+        view.StatusCode.Should().Be(StatusCodes.Status503ServiceUnavailable);
+        VerifyNoWatchlistRead();
+    }
+
+    [Fact]
+    public async Task Details_WhenSignedInAndQuoteAndProfileFail_StillShowsTheWatchlists()
+    {
+        // Arrange: the page still renders, so its watchlist menu should too
+        ArrangeApple();
+        QuoteFails(MarketDataFailureReason.Unavailable);
+        ProfileFails(MarketDataFailureReason.RateLimited);
+        var userId = SignIn();
+        HasWatchlists(userId, new WatchlistMembership(Guid.NewGuid(), "Tech", ContainsStock: false));
+
+        // Act
+        var result = await _sut.Details("XNAS", "AAPL", CancellationToken.None);
+
+        // Assert
+        var (view, model) = UnwrapDetails(result);
+        view.StatusCode.Should().BeNull();
+        model.Header.Watchlists.Should().ContainSingle().Which.Name.Should().Be("Tech");
+    }
+
+    [Fact]
+    public async Task Details_WhenReadingWatchlistsFails_LetsTheExceptionThrough()
+    {
+        // Arrange: a database failure is a 500, not a page with an empty menu
+        ArrangeApple();
+        var userId = SignIn();
+        _watchlistQueriesMock
+            .Setup(x => x.GetMembershipsAsync(userId, It.IsAny<StockReference>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("The database is down."));
+
+        // Act
+        var act = () => _sut.Details("XNAS", "AAPL", CancellationToken.None);
+
+        // Assert
+        await act.Should().ThrowExactlyAsync<InvalidOperationException>();
+    }
+
+    #endregion
+
     #region Helpers
 
     private static StockSearchResult Hit(string symbol, string companyName, string? securityType = "Common Stock") =>
@@ -512,6 +682,35 @@ public sealed class StocksControllerTests
             .ThrowsAsync(failure);
         return failure;
     }
+
+    /// <summary>
+    /// Signs a user in the way a real request carries one: an authenticated principal on the HttpContext, for the
+    /// controller's check, and the same id from ICurrentUserService, for the handler. The user has no watchlists until
+    /// a test gives them some.
+    /// </summary>
+    private Guid SignIn()
+    {
+        var userId = Guid.NewGuid();
+        _currentUserMock.Setup(x => x.UserId).Returns(userId);
+        var identity = new ClaimsIdentity(
+            new[] { new Claim(ClaimTypes.NameIdentifier, userId.ToString()) }, authenticationType: "Test");
+        _sut.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(identity) }
+        };
+        HasWatchlists(userId);
+        return userId;
+    }
+
+    private void HasWatchlists(Guid userId, params WatchlistMembership[] watchlists) =>
+        _watchlistQueriesMock
+            .Setup(x => x.GetMembershipsAsync(userId, It.IsAny<StockReference>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(watchlists);
+
+    private void VerifyNoWatchlistRead() =>
+        _watchlistQueriesMock.Verify(
+            x => x.GetMembershipsAsync(It.IsAny<Guid>(), It.IsAny<StockReference>(), It.IsAny<CancellationToken>()),
+            Times.Never);
 
     private static (ViewResult View, StockSearchViewModel Model) UnwrapSearch(IActionResult result)
     {

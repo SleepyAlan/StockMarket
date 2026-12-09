@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using StockMarket.Application.Abstractions.Persistence;
+using StockMarket.Application.Common.Models;
 using StockMarket.Domain.Entities;
 using StockMarket.Domain.Exceptions;
 using StockMarket.Domain.ValueObjects;
@@ -884,6 +885,194 @@ public sealed class WatchlistPersistenceTests :
             Assert.Empty(actual.Stocks);
         }
     }
+
+    #endregion
+
+    #region Queries GetMembershipsAsync Tests
+
+    [Fact]
+    public async Task GetMembershipsAsync_MarksTheWatchlistsThatHoldTheStock()
+    {
+        // Arrange: Tech holds MSFT; Energy holds another stock on the same exchange
+        Guid userId = Guid.CreateVersion7();
+        var company = new Company("Test Holdings", "US");
+        var msft = NewListing(company, "MSFT", "XNAS");
+        var aapl = NewListing(company, "AAPL", "XNAS");
+        var tech = new Watchlist(userId, "Tech");
+        tech.AddStock(msft.StockListingId);
+        var energy = new Watchlist(userId, "Energy");
+        energy.AddStock(aapl.StockListingId);
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Users.Add(NewUser(userId));
+            db.Companies.Add(company);
+            db.StockListings.AddRange(msft, aapl);
+            db.Watchlists.AddRange(tech, energy);
+            await db.SaveChangesAsync();
+        }
+
+        // Act
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var actual = await new WatchlistQueries(db).GetMembershipsAsync(userId, Stock("MSFT", "XNAS"));
+
+            // Assert: A to Z, each with its id
+            Assert.Equal(
+                new[] { (energy.WatchlistId, "Energy", false), (tech.WatchlistId, "Tech", true) },
+                actual.Select(membership => (membership.Id, membership.Name, membership.ContainsStock)));
+        }
+    }
+
+    [Fact]
+    public async Task GetMembershipsAsync_SortsByNameIgnoringCase()
+    {
+        // Arrange: in ordinal order "Date" would come before "banana"
+        Guid userId = Guid.CreateVersion7();
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Users.Add(NewUser(userId));
+            foreach (var name in new[] { "banana", "Date", "Apple", "cherry" })
+            {
+                db.Watchlists.Add(new Watchlist(userId, name));
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        // Act
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var actual = await new WatchlistQueries(db).GetMembershipsAsync(userId, Stock("MSFT", "XNAS"));
+
+            // Assert
+            Assert.Equal(new[] { "Apple", "banana", "cherry", "Date" }, actual.Select(membership => membership.Name));
+        }
+    }
+
+    [Fact]
+    public async Task GetMembershipsAsync_MatchesTheExchangeAsWellAsTheSymbol()
+    {
+        // Arrange: Tech holds ABC on NYSE; the question is about ABC on Nasdaq, which is listed too
+        Guid userId = Guid.CreateVersion7();
+        var company = new Company("Test Holdings", "US");
+        var onNyse = NewListing(company, "ABC", "XNYS");
+        var onNasdaq = NewListing(company, "ABC", "XNAS");
+        var tech = new Watchlist(userId, "Tech");
+        tech.AddStock(onNyse.StockListingId);
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Users.Add(NewUser(userId));
+            db.Companies.Add(company);
+            db.StockListings.AddRange(onNyse, onNasdaq);
+            db.Watchlists.Add(tech);
+            await db.SaveChangesAsync();
+        }
+
+        // Act
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var actual = await new WatchlistQueries(db).GetMembershipsAsync(userId, Stock("ABC", "XNAS"));
+
+            // Assert
+            var membership = Assert.Single(actual);
+            Assert.False(membership.ContainsStock);
+        }
+    }
+
+    [Fact]
+    public async Task GetMembershipsAsync_ForAStockNobodyHasAdded_MarksNoWatchlist()
+    {
+        // Arrange: ZZZZ has no listing at all, because only adding a stock registers it
+        Guid userId = Guid.CreateVersion7();
+        var company = new Company("Microsoft Corporation", "US");
+        var msft = NewListing(company, "MSFT", "XNAS");
+        var tech = new Watchlist(userId, "Tech");
+        tech.AddStock(msft.StockListingId);
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Users.Add(NewUser(userId));
+            db.Companies.Add(company);
+            db.StockListings.Add(msft);
+            db.Watchlists.Add(tech);
+            await db.SaveChangesAsync();
+        }
+
+        // Act
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var actual = await new WatchlistQueries(db).GetMembershipsAsync(userId, Stock("ZZZZ", "XNAS"));
+
+            // Assert: still every watchlist, each saying no
+            var membership = Assert.Single(actual);
+            Assert.Equal("Tech", membership.Name);
+            Assert.False(membership.ContainsStock);
+        }
+    }
+
+    [Fact]
+    public async Task GetMembershipsAsync_ReturnsOnlyThatUsersWatchlists()
+    {
+        // Arrange: another user's watchlist holds the stock; the owner's doesn't
+        Guid ownerId = Guid.CreateVersion7();
+        Guid otherUserId = Guid.CreateVersion7();
+        var company = new Company("Microsoft Corporation", "US");
+        var msft = NewListing(company, "MSFT", "XNAS");
+        var ownersWatchlist = new Watchlist(ownerId, "Tech");
+        var othersWatchlist = new Watchlist(otherUserId, "Energy");
+        othersWatchlist.AddStock(msft.StockListingId);
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Users.AddRange(NewUser(ownerId), NewUser(otherUserId));
+            db.Companies.Add(company);
+            db.StockListings.Add(msft);
+            db.Watchlists.AddRange(ownersWatchlist, othersWatchlist);
+            await db.SaveChangesAsync();
+        }
+
+        // Act
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var actual = await new WatchlistQueries(db).GetMembershipsAsync(ownerId, Stock("MSFT", "XNAS"));
+
+            // Assert: neither the other watchlist nor its stock shows through
+            var membership = Assert.Single(actual);
+            Assert.Equal(ownersWatchlist.WatchlistId, membership.Id);
+            Assert.False(membership.ContainsStock);
+        }
+    }
+
+    [Fact]
+    public async Task GetMembershipsAsync_WhenUserHasNoWatchlists_ReturnsEmptyList()
+    {
+        // Arrange
+        Guid userId = Guid.CreateVersion7();
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Users.Add(NewUser(userId));
+            await db.SaveChangesAsync();
+        }
+
+        // Act
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var actual = await new WatchlistQueries(db).GetMembershipsAsync(userId, Stock("MSFT", "XNAS"));
+
+            // Assert
+            Assert.Empty(actual);
+        }
+    }
+
+    private static StockListing NewListing(Company company, string symbol, string mic) =>
+        new(company.CompanyId, new TickerSymbol(symbol), new ExchangeCode(mic), new CurrencyCode("USD"));
+
+    private static StockReference Stock(string symbol, string mic) =>
+        new(new TickerSymbol(symbol), new ExchangeCode(mic));
 
     #endregion
 

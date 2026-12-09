@@ -14,8 +14,9 @@ using System.Text.RegularExpressions;
 namespace StockMarket.IntegrationTests.Helpers;
 
 /// <summary>
-/// Steps and page readers shared by the watchlist page tests: a signed-in browser, a watchlist made through its form,
-/// stocks seeded straight into the database or listed in the fake catalogue, and the rows the pages render.
+/// Steps and page readers shared by the watchlist tests: a signed-in browser, a watchlist made through its form, stocks
+/// seeded straight into the database or listed in the fake catalogue, the rows the watchlist pages render, and the
+/// stock page's watchlist menu.
 /// </summary>
 /// <remarks>
 /// Test classes import it with <c>using static</c>, so the steps and readers read like local helpers. The steps that
@@ -57,6 +58,14 @@ public static class WatchlistPages
             .Single(candidate => candidate.Text.StartsWith(name + " ", StringComparison.Ordinal))
             .Href;
         return Guid.Parse(link["/watchlists/".Length..]);
+    }
+
+    /// <summary>A browser signed in as a new account, with one empty watchlist made through its form.</summary>
+    public static async Task<(HttpClient Browser, Guid Id)> SignedInWithWatchlistAsync(
+        this WebApplicationFactory<Program> factory, string name)
+    {
+        var browser = await factory.SignedInBrowserAsync();
+        return (browser, await CreateWatchlistAndGetIdAsync(browser, name));
     }
 
     /// <summary>The create form's one field.</summary>
@@ -110,6 +119,57 @@ public static class WatchlistPages
     public static string TextOf(string html) =>
         Regex.Replace(Regex.Replace(html, "<[^>]*>", " "), @"\s+", " ").Trim();
 
+    /// <summary>An attribute's value in a tag, or empty when the tag doesn't have it.</summary>
+    public static string AttributeOf(string tag, string name) =>
+        Regex.Match(tag, $"\\s{name}=\"([^\"]*)\"").Groups[1].Value;
+
+    /// <summary>
+    /// One add form in the stock page's watchlist menu: where it posts, every hidden field it sends (the antiforgery
+    /// token included), and its button's text, which is the watchlist's name.
+    /// </summary>
+    public sealed record AddForm(string Action, IReadOnlyDictionary<string, string> Fields, string ButtonText);
+
+    /// <summary>
+    /// The add forms in the stock page's watchlist menu, in page order: the forms that post to /watchlists/{id}/stocks.
+    /// </summary>
+    public static List<AddForm> AddForms(string page) =>
+        Regex.Matches(page, "<form([^>]*)>(.*?)</form>", RegexOptions.Singleline)
+            .Select(form => (Action: AttributeOf(form.Groups[1].Value, "action"), Body: form.Groups[2].Value))
+            .Where(form => Regex.IsMatch(form.Action, "^/watchlists/[^/]+/stocks$"))
+            .Select(form => new AddForm(
+                form.Action,
+                Regex.Matches(form.Body, "<input[^>]*type=\"hidden\"[^>]*>").ToDictionary(
+                    input => AttributeOf(input.Value, "name"),
+                    input => AttributeOf(input.Value, "value")),
+                TextOf(Regex.Match(form.Body, "<button[^>]*>(.*?)</button>", RegexOptions.Singleline)
+                    .Groups[1].Value)))
+            .ToList();
+
+    /// <summary>
+    /// The watchlists the stock page's menu marks as already holding the stock, as their text reads, such as
+    /// "Tech (already added)". They're text, not forms.
+    /// </summary>
+    public static List<string> MarkedWatchlists(string page) =>
+        Regex.Matches(page, "<span class=\"dropdown-item-text[^\"]*\"[^>]*>(.*?)</span>\\s*</li>",
+                RegexOptions.Singleline)
+            .Select(item => TextOf(item.Groups[1].Value))
+            .ToList();
+
+    /// <summary>The text of the stock page's watchlist menu button, such as "Add to watchlist", or null.</summary>
+    public static string? WatchlistMenuButton(string page)
+    {
+        var button = Regex.Match(
+            page, "<button[^>]*id=\"watchlist-menu-button\"[^>]*>(.*?)</button>", RegexOptions.Singleline);
+        return button.Success ? TextOf(button.Groups[1].Value) : null;
+    }
+
+    /// <summary>The hrefs of the links whose text, tags removed, is <paramref name="text"/>, in page order.</summary>
+    public static List<string> LinksNamed(string page, string text) =>
+        Regex.Matches(page, "<a(\\s[^>]*)>(.*?)</a>", RegexOptions.Singleline)
+            .Where(link => TextOf(link.Groups[2].Value) == text)
+            .Select(link => AttributeOf(link.Groups[1].Value, "href"))
+            .ToList();
+
     /// <summary>
     /// Puts stocks in a watchlist straight through the app's database, for pages that need a watchlist with stocks.
     /// Each gets its own company and listing. Returns each stock's listing id and when it was added, by symbol.
@@ -157,6 +217,12 @@ public static class WatchlistPages
     /// <summary>A stock's page: /stocks/{mic}/{symbol}.</summary>
     public static string StockUrl(string symbol, string mic) => $"/stocks/{mic}/{symbol}";
 
+    /// <summary>A watchlist's page: /watchlists/{id}.</summary>
+    public static string DetailsUrl(Guid id) => $"/watchlists/{id}";
+
+    /// <summary>Where the add forms for a watchlist post: /watchlists/{id}/stocks.</summary>
+    public static string AddUrl(Guid id) => $"/watchlists/{id}/stocks";
+
     /// <summary>
     /// Whether the app's database has a listing for this symbol and exchange, that is, whether an add registered it.
     /// </summary>
@@ -176,6 +242,9 @@ public static class WatchlistPages
     /// exchange and symbol.
     /// </summary>
     public static string UniqueSuffix() => Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();
+
+    /// <summary>A made-up ticker no other test uses, such as "N3F9A1C".</summary>
+    public static string NewSymbol() => $"N{UniqueSuffix()}";
 
     /// <summary>Every market-data fake fails. <c>ResetFakes</c>, called by each test class's constructor, clears it.</summary>
     public static void FailAllMarketData(this StockMarketWebFactory factory)

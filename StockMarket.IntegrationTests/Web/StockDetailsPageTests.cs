@@ -5,6 +5,7 @@ using StockMarket.Application.Common.Models.MarketData;
 using StockMarket.Domain.ValueObjects;
 using StockMarket.IntegrationTests.Fixtures;
 using System.Net;
+using static StockMarket.IntegrationTests.Helpers.WatchlistPages;
 
 namespace StockMarket.IntegrationTests.Web;
 
@@ -136,6 +137,23 @@ public sealed class StockDetailsPageTests : IClassFixture<StockMarketWebFactory>
         var html = await ReadDecodedAsync(response);
         html.Should().Contain("BERKSHIRE HATHAWAY INC-CL B");
         html.Should().Contain("No company profile for this listing.");
+    }
+
+    [Fact]
+    public async Task Get_WhenSignedOut_OffersLogInToAddInsteadOfAMenu()
+    {
+        // Arrange
+        ArrangeApple();
+
+        // Act: this factory has no database, so the page mustn't read watchlists for a visitor
+        var response = await _client.GetAsync("/stocks/XNAS/AAPL");
+
+        // Assert: logging in comes back to this page
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var html = await ReadDecodedAsync(response);
+        LinksNamed(html, "Log in to add").Should().Equal("/account/login?returnUrl=%2Fstocks%2FXNAS%2FAAPL");
+        WatchlistMenuButton(html).Should().BeNull();
+        AddForms(html).Should().BeEmpty();
     }
 
     #region Helpers

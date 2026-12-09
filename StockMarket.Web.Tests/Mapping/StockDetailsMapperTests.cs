@@ -1,5 +1,6 @@
 ﻿using FluentAssertions;
 using StockMarket.Application.Common.Models.MarketData;
+using StockMarket.Application.Common.Models.Watchlists;
 using StockMarket.Application.Features.Stocks.GetStockDetails;
 using StockMarket.Web.Mapping;
 using StockMarket.Web.Models.Stocks;
@@ -254,11 +255,74 @@ public sealed class StockDetailsMapperTests
 
     #endregion
 
+    #region Watchlists
+
+    [Fact]
+    public void ToViewModel_WithoutWatchlists_LeavesThemNull()
+    {
+        // Act: null means nothing was read, as for a visitor who isn't signed in
+        var header = Map(Result()).Header;
+
+        // Assert
+        header.Watchlists.Should().BeNull();
+        header.InWatchlistsText.Should().BeNull();
+    }
+
+    [Fact]
+    public void ToViewModel_WithNoWatchlists_GivesAnEmptyList()
+    {
+        // Act: signed in, with no watchlists yet. Empty, not null, so the page offers to create one.
+        var header = MapWith().Header;
+
+        // Assert
+        header.Watchlists.Should().NotBeNull().And.BeEmpty();
+        header.InWatchlistsText.Should().BeNull();
+    }
+
+    [Fact]
+    public void ToViewModel_WithWatchlists_MapsEachInTheGivenOrder()
+    {
+        // Arrange: not A to Z, so sorting in the mapper would show; the query owns the order
+        var tech = new WatchlistMembership(Guid.NewGuid(), "Tech", ContainsStock: true);
+        var dividends = new WatchlistMembership(Guid.NewGuid(), "Dividend picks", ContainsStock: false);
+
+        // Act
+        var watchlists = MapWith(tech, dividends).Header.Watchlists;
+
+        // Assert
+        watchlists.Should().NotBeNull();
+        watchlists!.Select(w => (w.Id, w.Name, w.ContainsStock)).Should().Equal(
+            (tech.Id, "Tech", true),
+            (dividends.Id, "Dividend picks", false));
+    }
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(1, "In 1 watchlist")]
+    [InlineData(2, "In 2 watchlists")]
+    [InlineData(3, "In 3 watchlists")]
+    public void ToViewModel_InWatchlistsText_CountsTheWatchlistsThatHoldTheStock(int holding, string? expected)
+    {
+        // Arrange: plus one watchlist without the stock, which mustn't be counted
+        var watchlists = Enumerable.Range(1, holding)
+            .Select(i => new WatchlistMembership(Guid.NewGuid(), $"Holds it {i}", ContainsStock: true))
+            .Append(new WatchlistMembership(Guid.NewGuid(), "Doesn't hold it", ContainsStock: false))
+            .ToArray();
+
+        // Act
+        var header = MapWith(watchlists).Header;
+
+        // Assert
+        header.InWatchlistsText.Should().Be(expected);
+    }
+
+    #endregion
+
     [Fact]
     public void ToViewModel_WhenResultIsNull_Throws()
     {
         // Act
-        var act = () => StockDetailsMapper.ToViewModel(null!);
+        var act = () => StockDetailsMapper.ToViewModel(null!, null);
 
         // Assert
         act.Should().Throw<ArgumentNullException>();
@@ -266,7 +330,11 @@ public sealed class StockDetailsMapperTests
 
     #region Helpers
 
-    private static StockDetailsViewModel Map(StockDetailsResult result) => StockDetailsMapper.ToViewModel(result);
+    // Null watchlists: nothing was read, as for a visitor who isn't signed in
+    private static StockDetailsViewModel Map(StockDetailsResult result) => StockDetailsMapper.ToViewModel(result, null);
+
+    private static StockDetailsViewModel MapWith(params WatchlistMembership[] watchlists) =>
+        StockDetailsMapper.ToViewModel(Result(), watchlists);
 
     private static StockAboutViewModel AboutFor(CompanyProfileResult profile) => Map(Result(profile: Loaded(profile))).About;
 

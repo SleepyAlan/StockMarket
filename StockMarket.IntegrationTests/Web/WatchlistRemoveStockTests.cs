@@ -10,8 +10,8 @@ namespace StockMarket.IntegrationTests.Web;
 /// <summary>
 /// Removing a stock from a watchlist's page through the whole pipeline: the form each row renders, the antiforgery
 /// token, the redirect back with its alert, a stock that's already gone, another account's watchlist, ids that match
-/// nothing, and the sign-in redirect. Stocks are seeded straight into the database until the stock page can add them
-/// (5D.3b).
+/// nothing, and the sign-in redirect. Stocks are seeded straight into the database: quicker than adding each one
+/// through the stock page, and it keeps these tests about removing.
 /// </summary>
 [Collection(DatabaseWebCollection.Name)]
 public sealed class WatchlistRemoveStockTests
@@ -230,8 +230,6 @@ public sealed class WatchlistRemoveStockTests
         return (browser, id, symbols.Select(symbol => new Stock(symbol, seeded[symbol].StockListingId)).ToList());
     }
 
-    private static string DetailsUrl(Guid id) => $"/watchlists/{id}";
-
     private static string RemoveUrl(Guid id, Guid stockListingId) => $"/watchlists/{id}/stocks/{stockListingId}/remove";
 
     private static Dictionary<string, string?> SymbolField(Stock stock) => new() { ["symbol"] = stock.Symbol };
@@ -253,10 +251,6 @@ public sealed class WatchlistRemoveStockTests
                     .Groups[1].Value),
                 HasToken: form.Body.Contains($"name=\"{HtmlForms.TokenField}\"", StringComparison.Ordinal)))
             .ToList();
-
-    /// <summary>An attribute's value in a tag, or empty when the tag doesn't have it.</summary>
-    private static string AttributeOf(string tag, string name) =>
-        Regex.Match(tag, $"\\s{name}=\"([^\"]*)\"").Groups[1].Value;
 
     #endregion
 }

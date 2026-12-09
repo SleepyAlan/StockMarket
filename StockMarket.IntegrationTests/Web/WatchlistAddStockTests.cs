@@ -15,8 +15,9 @@ namespace StockMarket.IntegrationTests.Web;
 /// redirect.
 /// </summary>
 /// <remarks>
-/// The stock page has no Add menu until 5D.3b2, so these tests post the fields the menu will send, with a token from
-/// the watchlists page, which reads only the database.
+/// These tests post the fields the stock page's Add menu sends, with a token from the watchlists page: that page reads
+/// only the database, so a test can take market data down before posting. Posting the menu's own form from the stock
+/// page is in <see cref="StockDetailsWatchlistMenuTests"/>.
 /// </remarks>
 [Collection(DatabaseWebCollection.Name)]
 public sealed class WatchlistAddStockTests
@@ -38,7 +39,7 @@ public sealed class WatchlistAddStockTests
     public async Task AddStock_NewStock_RedirectsToItsPageWithAnAlert()
     {
         // Arrange
-        var (browser, id) = await SignedInWithWatchlistAsync("Tech");
+        var (browser, id) = await _factory.SignedInWithWatchlistAsync("Tech");
         var symbol = NewSymbol();
         var stockUrl = _factory.ListInCatalogue(symbol, "XNAS", "Alpha Industries Inc");
 
@@ -55,7 +56,7 @@ public sealed class WatchlistAddStockTests
     public async Task AddStock_NewStock_RegistersItWithItsProfilesNameAndListsItInTheWatchlist()
     {
         // Arrange
-        var (browser, id) = await SignedInWithWatchlistAsync("Tech");
+        var (browser, id) = await _factory.SignedInWithWatchlistAsync("Tech");
         var symbol = NewSymbol();
         _factory.ListInCatalogue(symbol, "XNAS", "Alpha Industries Inc");
 
@@ -73,7 +74,7 @@ public sealed class WatchlistAddStockTests
     public async Task AddStock_StoredStock_IsAddedWhileMarketDataIsDown()
     {
         // Arrange: another of the user's watchlists already holds the stock, so its listing is stored
-        var (browser, id) = await SignedInWithWatchlistAsync("Tech");
+        var (browser, id) = await _factory.SignedInWithWatchlistAsync("Tech");
         var otherId = await CreateWatchlistAndGetIdAsync(browser, "Older list");
         var symbol = NewSymbol();
         await _factory.AddStocksAsync(otherId, (symbol, "XNAS", "Beta Holdings"));
@@ -92,7 +93,7 @@ public sealed class WatchlistAddStockTests
     public async Task AddStock_AlreadyInTheWatchlist_RedirectsWithTheSameAlertAndKeepsOneRow()
     {
         // Arrange: added once, and that alert already shown, as when a second tab still has the old page
-        var (browser, id) = await SignedInWithWatchlistAsync("Tech");
+        var (browser, id) = await _factory.SignedInWithWatchlistAsync("Tech");
         var symbol = NewSymbol();
         var stockUrl = _factory.ListInCatalogue(symbol, "XNAS", "Gamma Corp");
         await SubmitAddAsync(browser, id, symbol, "XNAS", "Tech");
@@ -113,7 +114,7 @@ public sealed class WatchlistAddStockTests
     public async Task AddStock_WithoutAWatchlistName_UsesTheGenericAlert()
     {
         // Arrange
-        var (browser, id) = await SignedInWithWatchlistAsync("Tech");
+        var (browser, id) = await _factory.SignedInWithWatchlistAsync("Tech");
         var symbol = NewSymbol();
         var stockUrl = _factory.ListInCatalogue(symbol, "XNAS", "Kappa Inc");
 
@@ -128,7 +129,7 @@ public sealed class WatchlistAddStockTests
     public async Task AddStock_WithMarkupInTheWatchlistNameField_ShowsItAsText()
     {
         // Arrange: the name field is display text sent by the client, so it's encoded like any other text
-        var (browser, id) = await SignedInWithWatchlistAsync("Tech");
+        var (browser, id) = await _factory.SignedInWithWatchlistAsync("Tech");
         var symbol = NewSymbol();
         var stockUrl = _factory.ListInCatalogue(symbol, "XNAS", "Iota Labs");
 
@@ -149,7 +150,7 @@ public sealed class WatchlistAddStockTests
     public async Task AddStock_NewStockWhileMarketDataIsDown_RedirectsWithAWarningAndAddsNothing()
     {
         // Arrange: listed, but nobody has added it, so adding it needs the catalogue, which is down
-        var (browser, id) = await SignedInWithWatchlistAsync("Tech");
+        var (browser, id) = await _factory.SignedInWithWatchlistAsync("Tech");
         var symbol = NewSymbol();
         var stockUrl = _factory.ListInCatalogue(symbol, "XNAS", "Delta Inc");
         _factory.FailAllMarketData();
@@ -171,7 +172,7 @@ public sealed class WatchlistAddStockTests
     public async Task AddStock_NewStockWhileOnlyProfilesAreDown_ShowsTheWarningOnTheStockPage()
     {
         // Arrange: the catalogue answers, so the stock page renders; registering also needs the profile
-        var (browser, id) = await SignedInWithWatchlistAsync("Tech");
+        var (browser, id) = await _factory.SignedInWithWatchlistAsync("Tech");
         var symbol = NewSymbol();
         var stockUrl = _factory.ListInCatalogue(symbol, "XNAS", "Epsilon Ltd");
         _factory.Profiles.Failure = new MarketDataUnavailableException(
@@ -193,7 +194,7 @@ public sealed class WatchlistAddStockTests
     public async Task AddStock_UnlistedStock_Returns404AndRegistersNothing()
     {
         // Arrange: the fake catalogue doesn't list this symbol
-        var (browser, id) = await SignedInWithWatchlistAsync("Tech");
+        var (browser, id) = await _factory.SignedInWithWatchlistAsync("Tech");
         var symbol = NewSymbol();
 
         // Act
@@ -210,7 +211,7 @@ public sealed class WatchlistAddStockTests
     {
         // Arrange: like Finnhub's provider, the fake throws NotSupportedException for XLON, so this is a 500 unless
         // registration checks the exchange before asking it
-        var (browser, id) = await SignedInWithWatchlistAsync("Tech");
+        var (browser, id) = await _factory.SignedInWithWatchlistAsync("Tech");
 
         // Act
         var response = await SubmitAddAsync(browser, id, "VOD", "XLON", "Tech");
@@ -226,7 +227,7 @@ public sealed class WatchlistAddStockTests
     public async Task AddStock_WithAMalformedMicOrSymbol_Returns400(string? mic, string? symbol)
     {
         // Arrange
-        var (browser, id) = await SignedInWithWatchlistAsync("Tech");
+        var (browser, id) = await _factory.SignedInWithWatchlistAsync("Tech");
 
         // Act: with a valid token, so the 400 is the action's answer, not antiforgery's
         var response = await SubmitAddAsync(browser, id, symbol, mic, "Tech");
@@ -239,7 +240,7 @@ public sealed class WatchlistAddStockTests
     public async Task AddStock_ToAnotherAccountsWatchlist_Returns404AndRegistersNothing()
     {
         // Arrange: Bob posts to Alice's watchlist with his own valid token, for a stock nobody has added
-        var (alice, id) = await SignedInWithWatchlistAsync("Tech");
+        var (alice, id) = await _factory.SignedInWithWatchlistAsync("Tech");
         var bob = await _factory.SignedInBrowserAsync();
         var symbol = NewSymbol();
         _factory.ListInCatalogue(symbol, "XNAS", "Zeta Group");
@@ -276,7 +277,7 @@ public sealed class WatchlistAddStockTests
     public async Task AddStock_WithoutAntiforgeryToken_Returns400AndAddsNothing()
     {
         // Arrange
-        var (browser, id) = await SignedInWithWatchlistAsync("Tech");
+        var (browser, id) = await _factory.SignedInWithWatchlistAsync("Tech");
         var symbol = NewSymbol();
         _factory.ListInCatalogue(symbol, "XNAS", "Mu Holdings");
 
@@ -293,7 +294,7 @@ public sealed class WatchlistAddStockTests
     public async Task AddStock_WhenSignedOut_RedirectsToLoginAndAddsNothing()
     {
         // Arrange
-        var (owner, id) = await SignedInWithWatchlistAsync("Tech");
+        var (owner, id) = await _factory.SignedInWithWatchlistAsync("Tech");
         var symbol = NewSymbol();
         _factory.ListInCatalogue(symbol, "XNAS", "Nu Partners");
         var visitor = _factory.CreateBrowser();
@@ -312,12 +313,8 @@ public sealed class WatchlistAddStockTests
 
     #region Helpers
 
-    private static string DetailsUrl(Guid id) => $"/watchlists/{id}";
-
-    private static string AddUrl(Guid id) => $"/watchlists/{id}/stocks";
-
     /// <summary>
-    /// The fields the stock page's Add menu will post: the stock, and the watchlist's name for the alert. A null value
+    /// The fields the stock page's Add menu posts: the stock, and the watchlist's name for the alert. A null value
     /// isn't sent at all.
     /// </summary>
     private static Dictionary<string, string?> AddFields(string? symbol, string? mic, string? watchlistName) => new()
@@ -331,18 +328,6 @@ public sealed class WatchlistAddStockTests
     private static Task<HttpResponseMessage> SubmitAddAsync(
         HttpClient browser, Guid id, string? symbol, string? mic, string? watchlistName) =>
         browser.SubmitAsync(WatchlistsUrl, AddUrl(id), AddFields(symbol, mic, watchlistName));
-
-    /// <summary>A browser signed in as a new account, with one empty watchlist.</summary>
-    private async Task<(HttpClient Browser, Guid Id)> SignedInWithWatchlistAsync(string name)
-    {
-        var browser = await _factory.SignedInBrowserAsync();
-        return (browser, await CreateWatchlistAndGetIdAsync(browser, name));
-    }
-
-    /// <summary>
-    /// A ticker no other test uses: every test shares one database, and listings are unique per exchange and symbol.
-    /// </summary>
-    private static string NewSymbol() => $"N{UniqueSuffix()}";
 
     #endregion
 }
