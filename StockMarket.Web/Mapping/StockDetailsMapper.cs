@@ -1,4 +1,5 @@
 ﻿using StockMarket.Application.Common.Models.MarketData;
+using StockMarket.Application.Common.Models.Watchlists;
 using StockMarket.Application.Features.Stocks.GetStockDetails;
 using StockMarket.Web.Models.Stocks;
 using StockMarket.Web.Presentation;
@@ -8,13 +9,15 @@ namespace StockMarket.Web.Mapping;
 
 public static class StockDetailsMapper
 {
-    public static StockDetailsViewModel ToViewModel(StockDetailsResult result)
+    public static StockDetailsViewModel ToViewModel(
+        StockDetailsResult result,
+        IReadOnlyList<WatchlistMembership>? watchlists)
     {
         ArgumentNullException.ThrowIfNull(result);
 
         return new StockDetailsViewModel()
         {
-            Header = ToHeader(result),
+            Header = ToHeader(result, watchlists),
             About = ToAbout(result),
             QuoteStatus = result.Quote.Status,
             Quote = ToQuote(result)
@@ -81,7 +84,9 @@ public static class StockDetailsMapper
         };
     }
 
-    private static StockHeaderViewModel ToHeader(StockDetailsResult result)
+    private static StockHeaderViewModel ToHeader(
+        StockDetailsResult result,
+        IReadOnlyList<WatchlistMembership>? watchlists)
     {
         return new StockHeaderViewModel()
         {
@@ -95,7 +100,13 @@ public static class StockDetailsMapper
             ExchangeName = ExchangeNames.For(result.Listing.Stock.Exchange.Value),
             Mic = result.Listing.Stock.Exchange.Value,
             Symbol = result.Listing.Stock.Symbol.Value,
-            LogoUrl = result.Profile.IsLoaded ? result.Profile.Value.LogoUrl : null
+            LogoUrl = result.Profile.IsLoaded ? result.Profile.Value.LogoUrl : null,
+            Watchlists = watchlists?.Select(w => new WatchlistOptionViewModel()
+            {
+                Id = w.Id,
+                Name = w.Name,
+                ContainsStock = w.ContainsStock
+            }).ToList()
         };
     }
 

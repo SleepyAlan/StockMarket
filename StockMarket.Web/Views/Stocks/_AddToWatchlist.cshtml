@@ -1,0 +1,111 @@
+﻿@model StockHeaderViewModel
+@* The watchlist control in the stock header, in one of three states:
+   - signed out: a link to log in that comes back to this page
+   - no watchlists: a link to create one
+   - otherwise a menu of the user's watchlists, in the order given (A to Z). A watchlist that doesn't hold this stock
+     is a POST form; one that does is plain text with a check, so keyboard navigation skips it.
+   Blue only when the click adds the stock on this page. On phones the control takes its whole row, and so does the
+   menu (site.css). *@
+@if (Model.Watchlists is null)
+{
+  // After logging in, back to this page: a sub-page returns to itself, as with the navbar's Log in link.
+  var here = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}";
+  <div class="d-grid d-sm-block">
+    <a class="btn btn-outline-secondary d-inline-flex align-items-center justify-content-center gap-2"
+       asp-controller="Account" asp-action="Login" asp-route-returnUrl="@here">
+      <svg class="flex-shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 5v14M5 12h14" />
+      </svg>
+      Log in to add
+    </a>
+  </div>
+}
+else if (Model.Watchlists.Count == 0)
+{
+  <div class="d-grid d-sm-block">
+    <a class="btn btn-outline-secondary d-inline-flex align-items-center justify-content-center gap-2"
+       asp-controller="Watchlists" asp-action="Index">
+      <svg class="flex-shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 5v14M5 12h14" />
+      </svg>
+      Create a watchlist
+    </a>
+  </div>
+}
+else
+{
+  // "In 2 watchlists" once any of them holds the stock; until then the blue "Add to watchlist".
+  var inText = Model.InWatchlistsText;
+  var buttonClass = inText is null ? "btn-primary" : "btn-outline-secondary";
+  <div class="dropdown d-grid d-sm-block">
+    <button type="button" id="watchlist-menu-button"
+            class="btn @buttonClass dropdown-toggle d-inline-flex align-items-center justify-content-center gap-2"
+            data-bs-toggle="dropdown" aria-expanded="false">
+      @if (inText is null)
+      {
+        <svg class="flex-shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+      }
+      else
+      {
+        <svg class="flex-shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>
+      }
+      <span>@(inText ?? "Add to watchlist")</span>
+    </button>
+
+    @* dropdown-menu-end lines the menu up with the button's right edge, so it opens towards the page *@
+    <ul class="dropdown-menu dropdown-menu-end watchlist-menu" aria-labelledby="watchlist-menu-button">
+      <li><span class="dropdown-header">Add @Model.Symbol to</span></li>
+      @foreach (var watchlist in Model.Watchlists)
+      {
+        <li>
+          @if (watchlist.ContainsStock)
+          {
+            @* Text, not a button: the stock is already there. The check is in the same column as the + below. *@
+            <span class="dropdown-item-text d-flex align-items-start gap-2 py-2 py-sm-1 text-body-secondary">
+              <svg class="flex-shrink-0 mt-1" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                   stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                   aria-hidden="true">
+                <path d="M5 12.5l4.5 4.5L19 7.5" />
+              </svg>
+              <span class="text-break">@watchlist.Name<span class="visually-hidden"> (already added)</span></span>
+            </span>
+          }
+          else
+          {
+            @* The MIC and symbol choose the stock; the name only fills in the alert. The form tag helper adds the
+               antiforgery token. *@
+            <form method="post" asp-controller="Watchlists" asp-action="AddStock" asp-route-id="@watchlist.Id">
+              <input type="hidden" name="mic" value="@Model.Mic" />
+              <input type="hidden" name="symbol" value="@Model.Symbol" />
+              <input type="hidden" name="watchlistName" value="@watchlist.Name" />
+              <button type="submit" class="dropdown-item d-flex align-items-start gap-2 py-2 py-sm-1 text-wrap">
+                @* An empty icon, so every name starts in the same place *@
+                <svg class="flex-shrink-0" width="16" height="16" aria-hidden="true"></svg>
+                <span class="text-break">@watchlist.Name</span>
+              </button>
+            </form>
+          }
+        </li>
+      }
+      <li><hr class="dropdown-divider" /></li>
+      <li>
+        <a class="dropdown-item d-flex align-items-center gap-2 py-2 py-sm-1"
+           asp-controller="Watchlists" asp-action="Index">
+          <svg class="flex-shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          New watchlist
+        </a>
+      </li>
+    </ul>
+  </div>
+}

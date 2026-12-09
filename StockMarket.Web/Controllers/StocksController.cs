@@ -1,8 +1,10 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using StockMarket.Application.Common.Exceptions;
 using StockMarket.Application.Common.Models.MarketData;
+using StockMarket.Application.Common.Models.Watchlists;
 using StockMarket.Application.Features.Stocks.GetStockDetails;
 using StockMarket.Application.Features.Stocks.SearchStocks;
+using StockMarket.Application.Features.Watchlists.GetWatchlistMemberships;
 using StockMarket.Web.Extensions;
 using StockMarket.Web.Mapping;
 using StockMarket.Web.Models.Stocks;
@@ -14,15 +16,18 @@ public sealed class StocksController : Controller
 {
     private readonly SearchStocksHandler _searchStocks;
     private readonly GetStockDetailsHandler _getStockDetails;
+    private readonly GetWatchlistMembershipsHandler _getWatchlistMembership;
     private readonly ILogger<StocksController> _logger;
 
     public StocksController(
         SearchStocksHandler searchStocks,
-        GetStockDetailsHandler getStockDetails, 
+        GetStockDetailsHandler getStockDetails,
+        GetWatchlistMembershipsHandler getWatchlistMemberships,
         ILogger<StocksController> logger)
     {
         _getStockDetails = getStockDetails;
         _searchStocks = searchStocks;
+        _getWatchlistMembership = getWatchlistMemberships;
         _logger = logger;
     }
 
@@ -102,7 +107,17 @@ public sealed class StocksController : Controller
             _logger.LogMarketDataUnavailable(result.Quote.Error, "Get quote");
         }
 
-        return View(StockDetailsMapper.ToViewModel(result));
+        IReadOnlyList<WatchlistMembership>? watchlists = null;
+        try
+        {
+            watchlists = await _getWatchlistMembership.HandleAsync(
+                new GetWatchlistMembershipsQuery(result.Listing.Stock), cancellationToken);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Unauthenticated users watchlists membership are null.
+        }
+        return View(StockDetailsMapper.ToViewModel(result, watchlists));
     }
 
     #region Non-action helpers

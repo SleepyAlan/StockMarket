@@ -5,6 +5,7 @@
       3) Market data utilities
       4) Layout
       5) Stock details
+      6) Watchlist menu
 */
 
 /* === Base / Typography === */
@@ -114,5 +115,23 @@ main:focus {
 @media (min-width: 992px) {
     .price-chart {
         height: 24rem;
+    }
+}
+
+/* === Watchlist menu === */
+/* An open dropdown is only as wide as its button; long watchlist names may widen it up to a readable width, never
+   past the screen, and a long list scrolls inside. Bootstrap has no max-width or max-height scale. */
+.watchlist-menu {
+    width: max-content;
+    max-width: min(22rem, calc(100vw - 2rem));
+    max-height: min(24rem, 60vh);
+    overflow-y: auto;
+}
+
+/* Phones: the button spans its row, so the menu does too */
+@media (max-width: 575.98px) {
+    .watchlist-menu {
+        width: 100%;
+        max-width: none;
     }
 }
