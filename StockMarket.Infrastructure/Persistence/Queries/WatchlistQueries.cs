@@ -80,6 +80,13 @@ public sealed class WatchlistQueries : IWatchlistQueries
         );
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// One query. Each watchlist's flag is an EXISTS subquery: does any of its items point at a listing with this
+    /// exchange and symbol? Matching through the listing, not by its id, lets a stock nobody has added answer false
+    /// without looking it up first. The flag sits in the projection because a join from watchlists to items would drop
+    /// the watchlists that have none. Sorted before projecting, as in <see cref="GetByUserIdAsync"/>.
+    /// </remarks>
     public async Task<IReadOnlyList<WatchlistMembership>> GetMembershipsAsync(
         Guid userId,
         StockReference stock,
@@ -99,6 +106,6 @@ public sealed class WatchlistQueries : IWatchlistQueries
                         listing.Symbol == stock.Symbol &&
                         listing.Exchange == stock.Exchange))
             )
-         ).ToListAsync();
+        ).ToListAsync(cancellationToken);
     }
 }
