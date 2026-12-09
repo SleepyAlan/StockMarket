@@ -4,7 +4,7 @@ public class Company
 {
     public Guid CompanyId { get; private set; }
     public string Name { get; private set; } = string.Empty;
-    public string CountryCode { get; private set; } = string.Empty; // ISO 3166-1 Alpha-2 Codes
+    public string? CountryCode { get; private set; } // ISO 3166-1 Alpha-2 Codes, null if unknown
     public string? Description { get; private set; }
     public string? Website { get; private set; }
     public string? Industry { get; private set; }
@@ -12,7 +12,7 @@ public class Company
 
     private Company() { }
 
-    public Company(string name, string countryCode)
+    public Company(string name, string? countryCode)
     {
         CompanyId = Guid.CreateVersion7();
         Name = ValidateName(name);
@@ -40,9 +40,9 @@ public class Company
     }
 
     #region Validation Methods
-    private static string ValidateCountryCode(string countryCode)
+    private static string? ValidateCountryCode(string? countryCode)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(countryCode, nameof(countryCode));
+        if (string.IsNullOrWhiteSpace(countryCode)) return null;
 
         string normalized = countryCode.Trim().ToUpperInvariant();
 

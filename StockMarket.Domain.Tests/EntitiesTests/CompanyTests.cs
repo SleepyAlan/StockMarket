@@ -48,23 +48,48 @@ public class CompanyTests
     }
 
     [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
     [InlineData("U")] // Too short
     [InlineData("USA")] // Too long
     [InlineData("1A")] // Contains a digit
     [InlineData("A!")] // Contains a special character
     [InlineData("A ")] // Contains a space
     [InlineData(" A")]
-    public void Constructor_GivenInvalidCountryCode_ShouldThrowArgumentException(string? invalidCountryCode)
+    public void Constructor_GivenInvalidCountryCode_ShouldThrowArgumentException(string invalidCountryCode)
     {
         // Arrange
         var name = "Test Company";
         // Act
-        Action act = () => new Company(name, invalidCountryCode!);
+        Action act = () => new Company(name, invalidCountryCode);
         // Assert
         act.Should().Throw<ArgumentException>().And.ParamName.Should().Be("countryCode");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Constructor_GivenNoCountryCode_ShouldLeaveTheCountryUnknown(string? countryCode)
+    {
+        // Arrange: a fund registered without a company profile, so nothing says where its issuer is
+        var name = "SPDR S&P 500 ETF TRUST";
+        // Act
+        var company = new Company(name, countryCode);
+        // Assert: null means unknown, with no placeholder such as "" or a guessed "US"
+        company.CountryCode.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("us", "US")]
+    [InlineData(" tw ", "TW")]
+    public void Constructor_GivenLowercaseOrPaddedCountryCode_ShouldStoreItTrimmedAndUppercase(
+        string countryCode, string expected)
+    {
+        // Arrange
+        var name = "Test Company";
+        // Act
+        var company = new Company(name, countryCode);
+        // Assert
+        company.CountryCode.Should().Be(expected);
     }
     #endregion
 
