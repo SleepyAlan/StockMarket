@@ -11,12 +11,19 @@ using StockMarket.Web.Models.Stocks;
 
 namespace StockMarket.Web.Controllers;
 
+/// <summary>
+/// Stock search and each listing's page. Both read market data through the Application handlers; the page also reads
+/// the signed-in user's watchlists for its Add menu.
+/// </summary>
+/// <remarks>
+/// Open to everyone. Adding to a watchlist posts to <see cref="WatchlistsController"/>, which requires signing in.
+/// </remarks>
 [Route("stocks")]
 public sealed class StocksController : Controller
 {
     private readonly SearchStocksHandler _searchStocks;
     private readonly GetStockDetailsHandler _getStockDetails;
-    private readonly GetWatchlistMembershipsHandler _getWatchlistMembership;
+    private readonly GetWatchlistMembershipsHandler _getWatchlistMemberships;
     private readonly ILogger<StocksController> _logger;
 
     public StocksController(
@@ -27,7 +34,7 @@ public sealed class StocksController : Controller
     {
         _getStockDetails = getStockDetails;
         _searchStocks = searchStocks;
-        _getWatchlistMembership = getWatchlistMemberships;
+        _getWatchlistMemberships = getWatchlistMemberships;
         _logger = logger;
     }
 
@@ -70,6 +77,19 @@ public sealed class StocksController : Controller
         }
     }
 
+    /// <summary>
+    /// GET /stocks/{mic}/{symbol}: a listing's page, with its quote, price chart and company facts, and for a signed-in
+    /// user, their watchlists in the header's Add menu.
+    /// </summary>
+    /// <remarks>
+    /// The route values are parsed first, so a malformed MIC or symbol is a 404, not a 500. Watchlists are read only
+    /// after the listing is found, so the 404 and 503 pages never touch the database. A failed quote or profile is
+    /// logged, and the rest of the page still renders, the menu included.
+    /// </remarks>
+    /// <returns>
+    /// The Details view; the ListingError view with a 404 when there's no such listing; or the ListingError view with a
+    /// 503 when market data is unavailable, so the listing can't be checked.
+    /// </returns>
     [HttpGet("{mic:length(4)}/{symbol}")]
     public async Task<IActionResult> Details(string mic, string symbol, CancellationToken cancellationToken)
     {
@@ -108,15 +128,13 @@ public sealed class StocksController : Controller
         }
 
         IReadOnlyList<WatchlistMembership>? watchlists = null;
-        try
+
+        if (User?.Identity?.IsAuthenticated == true)
         {
-            watchlists = await _getWatchlistMembership.HandleAsync(
+            watchlists = await _getWatchlistMemberships.HandleAsync(
                 new GetWatchlistMembershipsQuery(result.Listing.Stock), cancellationToken);
         }
-        catch (UnauthorizedAccessException)
-        {
-            // Unauthenticated users watchlists membership are null.
-        }
+
         return View(StockDetailsMapper.ToViewModel(result, watchlists));
     }
 
