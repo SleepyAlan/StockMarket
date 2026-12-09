@@ -7,8 +7,18 @@ using System.Globalization;
 
 namespace StockMarket.Web.Mapping;
 
+/// <summary>
+/// Turns a stock's details, and the signed-in user's watchlists when there are any, into the model the stock page
+/// renders.
+/// </summary>
 public static class StockDetailsMapper
 {
+    /// <summary>The stock page's model: the header, the quote (or why there isn't one) and the About rows.</summary>
+    /// <param name="result">The listing with its profile and quote, each loaded, missing or failed.</param>
+    /// <param name="watchlists">
+    /// The signed-in user's watchlists for the header's Add menu, kept in the order given; null when nobody is signed
+    /// in. Null and empty stay apart: the header offers to log in for one and to create a watchlist for the other.
+    /// </param>
     public static StockDetailsViewModel ToViewModel(
         StockDetailsResult result,
         IReadOnlyList<WatchlistMembership>? watchlists)

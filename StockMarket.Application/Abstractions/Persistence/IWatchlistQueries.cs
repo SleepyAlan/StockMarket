@@ -33,6 +33,15 @@ public interface IWatchlistQueries
         Guid watchlistId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// The user's watchlists, A to Z by name (ignoring case), each saying whether it holds <paramref name="stock"/>.
+    /// </summary>
+    /// <param name="userId">The owner; only their watchlists come back.</param>
+    /// <param name="stock">
+    /// The stock, by exchange and symbol. A stock nobody has added has no listing yet, so every watchlist says no.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>One entry per watchlist; an empty list when the user has none.</returns>
     Task<IReadOnlyList<WatchlistMembership>> GetMembershipsAsync(
         Guid userId,
         StockReference stock,
