@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using StockMarket.Application.Abstractions.Persistence;
+using StockMarket.Application.Common.Models;
 using StockMarket.Application.Common.Models.Watchlists;
 
 namespace StockMarket.Infrastructure.Persistence.Queries;
@@ -77,5 +78,27 @@ public sealed class WatchlistQueries : IWatchlistQueries
             Name: watchlistName,
             Stocks: stocks
         );
+    }
+
+    public async Task<IReadOnlyList<WatchlistMembership>> GetMembershipsAsync(
+        Guid userId,
+        StockReference stock,
+        CancellationToken cancellationToken = default)
+    {
+        return await (
+            from watchlist in _db.Watchlists.AsNoTracking()
+            where watchlist.UserId == userId
+            orderby watchlist.Name
+            select new WatchlistMembership(
+                watchlist.WatchlistId,
+                watchlist.Name,
+                _db.WatchlistItems.Any(item =>
+                    item.WatchlistId == watchlist.WatchlistId &&
+                    _db.StockListings.Any(listing =>
+                        listing.StockListingId == item.StockListingId &&
+                        listing.Symbol == stock.Symbol &&
+                        listing.Exchange == stock.Exchange))
+            )
+         ).ToListAsync();
     }
 }

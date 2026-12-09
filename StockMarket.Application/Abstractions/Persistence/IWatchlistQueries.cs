@@ -1,4 +1,5 @@
-﻿using StockMarket.Application.Common.Models.Watchlists;
+﻿using StockMarket.Application.Common.Models;
+using StockMarket.Application.Common.Models.Watchlists;
 
 namespace StockMarket.Application.Abstractions.Persistence;
 
@@ -30,5 +31,10 @@ public interface IWatchlistQueries
     Task<WatchlistDetails?> GetDetailsAsync(
         Guid userId,
         Guid watchlistId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<WatchlistMembership>> GetMembershipsAsync(
+        Guid userId,
+        StockReference stock,
         CancellationToken cancellationToken = default);
 }
