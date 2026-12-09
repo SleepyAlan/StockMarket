@@ -49,11 +49,11 @@ public sealed class ResolveOrRegisterStockListingHandler
         ResolveOrRegisterStockListingCommand command, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
-        ArgumentNullException.ThrowIfNull(command.Stock);
-        ArgumentNullException.ThrowIfNull(command.Stock.Symbol);
-        ArgumentNullException.ThrowIfNull(command.Stock.Exchange);
+        StockReference stock = command.Stock;
+        ArgumentNullException.ThrowIfNull(stock);
+        ArgumentNullException.ThrowIfNull(stock.Symbol);
+        ArgumentNullException.ThrowIfNull(stock.Exchange);
 
-        var stock = command.Stock;
 
         if (!SupportedExchanges.IsSupported(stock.Exchange))
         {
@@ -88,9 +88,10 @@ public sealed class ResolveOrRegisterStockListingHandler
             throw new InvalidOperationException(
                 "The profile provider returned a different stock listing.");
         }
-        var profileName = !string.IsNullOrWhiteSpace(profile?.Name) ? profile.Name :
-            !string.IsNullOrWhiteSpace(verified.Name) ? verified.Name :
-            stock.Symbol.Value;
+        string companyName;
+        if (!string.IsNullOrWhiteSpace(profile?.Name)) companyName = profile.Name;
+        else if (!string.IsNullOrWhiteSpace(verified.Name)) companyName = verified.Name;
+        else companyName = stock.Symbol.Value;
 
         // Reduces concurrent inserts, but does not eliminate the possibility
         // of a race condition. Ensure in repository/database enforces uniqueness.
@@ -102,10 +103,10 @@ public sealed class ResolveOrRegisterStockListingHandler
             return existingId.Value;
         }
 
-        var company = new Company(profileName, profile?.CountryCode);
+        var company = new Company(companyName, profile?.CountryCode);
 
         company.UpdateCompanyProfile(
-            profileName,
+            companyName,
             profile?.Sector,
             profile?.Industry,
             profile?.Description,
