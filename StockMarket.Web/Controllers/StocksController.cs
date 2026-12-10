@@ -127,6 +127,11 @@ public sealed class StocksController : Controller
             _logger.LogMarketDataUnavailable(result.Quote.Error, "Get quote");
         }
 
+        if (result.CatalogueError is not null)
+        {
+            _logger.LogMarketDataUnavailable(result.CatalogueError, "Verify listing");
+        }
+
         IReadOnlyList<WatchlistMembership>? watchlists = null;
 
         if (User?.Identity?.IsAuthenticated == true)

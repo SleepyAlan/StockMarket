@@ -27,6 +27,14 @@ internal static class StockDetailsTestData
     public static VerifiedStockListing Listing(string symbol = "AAPL", string mic = "XNAS", string? name = "APPLE INC") =>
         new(Stock(symbol, mic), Usd, ProviderSymbol: symbol, Provider: "Finnhub", Name: name);
 
+    /// <summary>
+    /// A listing as the app stored it when someone first added it: the app's own catalogue as the provider, and the
+    /// company's stored name.
+    /// </summary>
+    public static VerifiedStockListing StoredListing(
+        string symbol = "AAPL", string mic = "XNAS", string name = "Apple Inc") =>
+        new(Stock(symbol, mic), Usd, ProviderSymbol: symbol, Provider: VerifiedStockListing.AppCatalogue, Name: name);
+
     public static CompanyProfileResult Profile(
         string name = "Apple Inc",
         string? countryCode = "US",
@@ -82,5 +90,6 @@ internal static class StockDetailsTestData
         new(
             listing ?? Listing(),
             profile ?? Loaded(Profile()),
-            quote ?? Loaded(Quote()));
+            quote ?? Loaded(Quote()),
+            CatalogueError: null);
 }

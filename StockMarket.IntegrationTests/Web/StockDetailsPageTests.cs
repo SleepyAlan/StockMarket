@@ -9,6 +9,11 @@ using static StockMarket.IntegrationTests.Helpers.WatchlistPages;
 
 namespace StockMarket.IntegrationTests.Web;
 
+/// <summary>
+/// The stock page on the factory with no database: a listed stock, the chart's data address, not found, partial market
+/// data and the signed-out header. The page shown while the catalogue is down reads stored listings, so it's in
+/// <see cref="StockDetailsFallbackTests"/>.
+/// </summary>
 public sealed class StockDetailsPageTests : IClassFixture<StockMarketWebFactory>
 {
     private static readonly CurrencyCode Usd = new("USD");
@@ -104,23 +109,6 @@ public sealed class StockDetailsPageTests : IClassFixture<StockMarketWebFactory>
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         var html = await ReadDecodedAsync(response);
         html.Should().Contain("No listing for A!B on Nasdaq");
-    }
-
-    [Fact]
-    public async Task Get_WhenListingCannotBeVerified_Returns503WithARetryLink()
-    {
-        // Arrange
-        _factory.Listings.Failure = new MarketDataUnavailableException(
-            "Fake", MarketDataFailureReason.RateLimited, "Provider returned 429.");
-
-        // Act
-        var response = await _client.GetAsync("/stocks/XNAS/AAPL");
-
-        // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
-        var html = await ReadDecodedAsync(response);
-        html.Should().Contain("Try again");
-        html.Should().Contain("href=\"/stocks/XNAS/AAPL\"");
     }
 
     [Fact]

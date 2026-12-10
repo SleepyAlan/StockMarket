@@ -32,6 +32,7 @@ public sealed class StocksControllerTests
 
     private readonly Mock<IStockSearchProvider> _searchProviderMock = new();
     private readonly Mock<IStockListingMetadataProvider> _listingProviderMock = new();
+    private readonly Mock<IStockCatalogRepository> _catalogRepositoryMock = new();
     private readonly Mock<ICompanyProfileProvider> _profileProviderMock = new();
     private readonly Mock<IQuoteProvider> _quoteProviderMock = new();
     private readonly Mock<IWatchlistQueries> _watchlistQueriesMock = new();
@@ -49,10 +50,16 @@ public sealed class StocksControllerTests
             .Setup(x => x.ResolveAsync(It.IsAny<StockReference>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((VerifiedStockListing?)null);
 
+        // Nothing is stored unless a test uses ArrangeStoredApple, so a failed check is the 503 page.
+        _catalogRepositoryMock
+            .Setup(x => x.GetStoredListingAsync(It.IsAny<StockReference>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((VerifiedStockListing?)null);
+
         // The real handlers over mocked providers, so the controller is tested with what it actually calls.
         var searchHandler = new SearchStocksHandler(_searchProviderMock.Object, _listingProviderMock.Object);
         var detailsHandler = new GetStockDetailsHandler(
-            _listingProviderMock.Object, _profileProviderMock.Object, _quoteProviderMock.Object);
+            _listingProviderMock.Object, _catalogRepositoryMock.Object,
+            _profileProviderMock.Object, _quoteProviderMock.Object);
         var watchlistsHandler = new GetWatchlistMembershipsHandler(
             _watchlistQueriesMock.Object, _currentUserMock.Object);
 
@@ -334,6 +341,8 @@ public sealed class StocksControllerTests
 
     #region Details: listing can't be verified
 
+    // Nothing is stored in these tests, so there's no page to fall back to.
+
     [Theory]
     [InlineData(MarketDataFailureReason.Unavailable, ProviderDownMessage)]
     [InlineData(MarketDataFailureReason.RateLimited, "Stock data is busy right now. Wait a minute and try again.")]
@@ -370,6 +379,63 @@ public sealed class StocksControllerTests
         // Assert
         _logger.Entries.Should().ContainSingle(e => ReferenceEquals(e.Exception, failure))
             .Which.Level.Should().Be(expectedLevel);
+    }
+
+    #endregion
+
+    #region Details: catalogue unavailable, listing stored
+
+    [Fact]
+    public async Task Details_WhenCatalogueFailsAndTheListingIsStored_ShowsTheDetailsPage()
+    {
+        // Arrange: someone added AAPL earlier, so the app stored it
+        VerificationFails(MarketDataFailureReason.Unavailable);
+        ArrangeStoredApple();
+
+        // Act
+        var result = await _sut.Details("XNAS", "AAPL", CancellationToken.None);
+
+        // Assert: the page instead of the 503, named from the stored company
+        var (view, model) = UnwrapDetails(result);
+        view.StatusCode.Should().BeNull(); // 200
+        model.Header.DisplayName.Should().Be("Apple Inc");
+    }
+
+    [Theory]
+    [InlineData(MarketDataFailureReason.Unavailable, LogLevel.Warning)]
+    [InlineData(MarketDataFailureReason.RateLimited, LogLevel.Warning)]
+    [InlineData(MarketDataFailureReason.AccessDenied, LogLevel.Error)]
+    public async Task Details_WhenCatalogueFailsAndTheListingIsStored_LogsTheFailureOnceByReason(
+        MarketDataFailureReason reason, LogLevel expectedLevel)
+    {
+        // Arrange
+        var failure = VerificationFails(reason);
+        ArrangeStoredApple();
+
+        // Act
+        await _sut.Details("XNAS", "AAPL", CancellationToken.None);
+
+        // Assert: the handler swallowed the failure, so this entry is the only trace of the outage
+        var entry = _logger.Entries.Should().ContainSingle(e => ReferenceEquals(e.Exception, failure)).Which;
+        entry.Level.Should().Be(expectedLevel);
+        entry.Message.Should().StartWith("Verify listing ");
+    }
+
+    [Fact]
+    public async Task Details_WhenSignedInAndCatalogueFailsButTheListingIsStored_ShowsTheWatchlists()
+    {
+        // Arrange
+        VerificationFails(MarketDataFailureReason.Unavailable);
+        ArrangeStoredApple();
+        var userId = SignIn();
+        HasWatchlists(userId, new WatchlistMembership(Guid.NewGuid(), "Tech", ContainsStock: true));
+
+        // Act
+        var result = await _sut.Details("XNAS", "AAPL", CancellationToken.None);
+
+        // Assert
+        var (_, model) = UnwrapDetails(result);
+        model.Header.Watchlists.Should().ContainSingle().Which.ContainsStock.Should().BeTrue();
     }
 
     #endregion
@@ -655,6 +721,15 @@ public sealed class StocksControllerTests
         _listingProviderMock
             .Setup(x => x.ResolveAsync(listing.Stock, It.IsAny<CancellationToken>()))
             .ReturnsAsync(listing);
+
+    /// <summary>Apple on Nasdaq as the app stored it when someone first added it.</summary>
+    private void ArrangeStoredApple()
+    {
+        var stored = StoredListing();
+        _catalogRepositoryMock
+            .Setup(x => x.GetStoredListingAsync(stored.Stock, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(stored);
+    }
 
     private MarketDataUnavailableException VerificationFails(MarketDataFailureReason reason)
     {
