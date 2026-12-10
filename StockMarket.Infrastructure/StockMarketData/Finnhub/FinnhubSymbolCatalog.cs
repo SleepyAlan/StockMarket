@@ -6,6 +6,7 @@ using StockMarket.Application.Common.Models.MarketData;
 using StockMarket.Domain.ValueObjects;
 using StockMarket.Infrastructure.StockMarketData.Finnhub.DTOs;
 using System.Diagnostics.CodeAnalysis;
+
 namespace StockMarket.Infrastructure.StockMarketData.Finnhub;
 
 /// <summary>
@@ -204,9 +205,7 @@ public sealed class FinnhubSymbolCatalog
     /// </summary>
     private ExchangeState GetExchangeState(ExchangeCode exchange)
     {
-
-        var state = _states.TryGetValue(exchange.Value, out var existing) ? existing : null;
-        if (state is null)
+        if (!_states.TryGetValue(exchange.Value, out var state))
         {
             state = new ExchangeState();
             _states[exchange.Value] = state;

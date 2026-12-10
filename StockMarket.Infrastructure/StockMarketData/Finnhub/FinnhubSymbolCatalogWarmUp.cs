@@ -28,33 +28,41 @@ public sealed class FinnhubSymbolCatalogWarmUp : BackgroundService
         _options = options.Value;
         _logger = logger;
     }
+
     /// <inheritdoc/>
     /// <remarks>
     /// Logs how many exchanges loaded. No exception escapes, because one escaping <c>ExecuteAsync</c> would stop the
     /// whole app; if the host stops part-way, the warm-up just ends.
     /// </remarks>
-    protected override async Task ExecuteAsync(CancellationToken cancellationToken)
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await Task.Yield();
-        if (!_options.WarmUpSymbolCatalog) return;
+        if (!_options.WarmUpSymbolCatalog)
+        {
+            return;
+        }
 
         try
         {
-            int loaded = await _catalog.WarmUpAsync(cancellationToken);
+            int loaded = await _catalog.WarmUpAsync(stoppingToken);
             int total = SupportedExchanges.All.Count;
-            string logMessage = "Symbol catalogue ready: {Loaded} of {Total} exchanges";
 
-            if (loaded < total)  _logger.LogWarning(logMessage, loaded, total);
-            else _logger.LogInformation(logMessage, loaded, total);
+            if (loaded < total)
+            {
+                _logger.LogWarning("Symbol catalogue: {Loaded} of {Total} exchanges", loaded, total);
+            }
+            else
+            {
+                _logger.LogInformation("Symbol catalogue ready: {Loaded} of {Total} exchanges", loaded, total);
+            }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
             // Ignore cancellation
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to warm up Finnhub symbol catalog");
+            _logger.LogError(ex, "Failed to warm up Finnhub symbol catalog");
         }
-
     }
 }
