@@ -83,12 +83,13 @@ public sealed class StocksController : Controller
     /// </summary>
     /// <remarks>
     /// The route values are parsed first, so a malformed MIC or symbol is a 404, not a 500. Watchlists are read only
-    /// after the listing is found, so the 404 and 503 pages never touch the database. A failed quote or profile is
-    /// logged, and the rest of the page still renders, the menu included.
+    /// after the listing is found, never for the 404 and 503 pages. A failed quote or profile is logged, and the rest
+    /// of the page still renders, the menu included. While the catalogue can't be reached, a stock someone has added
+    /// still gets its page from the stored listing, and the catalogue's failure is logged as "Verify listing".
     /// </remarks>
     /// <returns>
     /// The Details view; the ListingError view with a 404 when there's no such listing; or the ListingError view with a
-    /// 503 when market data is unavailable, so the listing can't be checked.
+    /// 503 when the catalogue can't be reached and nobody has added the stock, so there's nothing to show.
     /// </returns>
     [HttpGet("{mic:length(4)}/{symbol}")]
     public async Task<IActionResult> Details(string mic, string symbol, CancellationToken cancellationToken)

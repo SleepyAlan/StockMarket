@@ -6,6 +6,10 @@ using StockMarket.Application.Common.Models.MarketData;
 
 namespace StockMarket.Application.Features.Stocks.GetStockDetails;
 
+/// <summary>
+/// Gathers a listing's page: the listing itself, its company profile and its latest quote. A failed profile or quote
+/// becomes a failed section, and a stock someone has added still has a page while the catalogue can't be reached.
+/// </summary>
 public sealed class GetStockDetailsHandler
 {
     private readonly IStockListingMetadataProvider _listingProvider;
@@ -25,11 +29,20 @@ public sealed class GetStockDetailsHandler
         _quoteProvider = quoteProvider;
     }
 
+    /// <summary>
+    /// Checks the listing against the catalogue, then loads its profile and quote together.
+    /// </summary>
+    /// <remarks>
+    /// When the catalogue can't be reached, the copy the app stored when someone first added the stock stands in, and
+    /// the catalogue's failure comes back in <see cref="StockDetailsResult.CatalogueError"/> for the caller to log.
+    /// A catalogue that answers is never second-guessed: a listing it doesn't have is not found, even if a copy is
+    /// stored.
+    /// </remarks>
     /// <returns>
     /// The details, or <c>null</c> when the exchange isn't supported or the symbol isn't listed on it.
     /// </returns>
     /// <exception cref="MarketDataUnavailableException">
-    /// The listing couldn't be verified because the provider is unavailable. Profile and quote failures
+    /// The catalogue couldn't be reached and nobody has added the stock. Profile and quote failures
     /// don't throw: they come back as <see cref="MarketDataStatus.Failed"/> so the rest of the page still shows.
     /// </exception>
     public async Task<StockDetailsResult?> HandleAsync(
@@ -44,7 +57,7 @@ public sealed class GetStockDetailsHandler
             return null;
         }
 
-        // Read-only operation: symbol catalogue confirms the listing and supplies its currency.
+        // Retrieve from provider. If MarketDataUnavailableException thrown, fallback to catalog, else null.
         VerifiedStockListing? listing;
         MarketDataUnavailableException? catalogueError = null;
         try
@@ -59,7 +72,10 @@ public sealed class GetStockDetailsHandler
         {
             listing = await _catalogRepository
                 .GetStoredListingAsync(query.Stock, cancellationToken);
-            if (listing is null) throw;
+            if (listing is null)
+            {
+                throw;
+            }
             catalogueError = ex;
         }
 

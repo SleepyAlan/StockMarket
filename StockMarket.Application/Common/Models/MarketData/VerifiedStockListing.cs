@@ -5,6 +5,8 @@ namespace StockMarket.Application.Common.Models.MarketData;
 /// <summary>
 /// A listing a provider has confirmed exists on a supported exchange, with its trading currency.
 /// Produced by <see cref="StockMarket.Application.Abstractions.StockMarketData.IStockListingMetadataProvider"/>.
+/// While that catalogue can't be reached, the stock page uses the copy the app stored when someone first added the
+/// listing instead; its <see cref="Provider"/> is then <see cref="AppCatalogue"/>.
 /// Search uses it to mark hits as verified, registration checks it before saving anything, and the
 /// quote and price-history providers take it so they know which currency the prices are in.
 /// </summary>

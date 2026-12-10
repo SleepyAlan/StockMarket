@@ -37,6 +37,11 @@ public sealed class StockCatalogRepository : IStockCatalogRepository
             .SingleOrDefaultAsync(cancellationToken);
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The stock and provider symbol are taken from <paramref name="stock"/>, which the filter guarantees matches the
+    /// stored row, so SQL Server returns only the currency and the company's name.
+    /// </remarks>
     public async Task<VerifiedStockListing?> GetStoredListingAsync(
         StockReference stock, CancellationToken cancellationToken = default)
     {
