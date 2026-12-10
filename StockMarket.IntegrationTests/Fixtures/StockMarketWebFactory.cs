@@ -44,10 +44,12 @@ public class StockMarketWebFactory : WebApplicationFactory<Program>
         // Program.cs skips the static Serilog bootstrap logger in this environment.
         builder.UseEnvironment("Testing");
 
-        // Satisfy the API-key checks that run at startup; the fakes never use the keys.
+        // Satisfy the API-key checks that run at startup; the fakes never use the keys. The symbol catalogue's
+        // warm-up stays off, since it would download from the real Finnhub in the background.
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Finnhub:ApiKey"] = "test-key",
+            ["Finnhub:WarmUpSymbolCatalog"] = "false",
             ["Alpaca:ApiKey"] = "test-key",
             ["Alpaca:ApiSecret"] = "test-secret"
         }));

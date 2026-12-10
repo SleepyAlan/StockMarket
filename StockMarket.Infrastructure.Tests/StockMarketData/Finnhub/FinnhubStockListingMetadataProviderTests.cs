@@ -2,7 +2,7 @@
 using System.Net;
 using System.Text;
 using System.Web;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging.Abstractions;
 using StockMarket.Application.Common.Exceptions;
 using StockMarket.Application.Common.Models;
 using StockMarket.Domain.ValueObjects;
@@ -12,7 +12,7 @@ using StockMarket.Infrastructure.Tests.Helpers;
 
 namespace StockMarket.Infrastructure.Tests.StockMarketData.Finnhub;
 
-public sealed class FinnhubStockListingMetadataProviderTests : IDisposable
+public sealed class FinnhubStockListingMetadataProviderTests
 {
     // One symbol list per MIC, served by the stub according to the mic= query parameter.
     // Exchanges not listed here get an empty list.
@@ -35,10 +35,7 @@ public sealed class FinnhubStockListingMetadataProviderTests : IDisposable
             """
     };
 
-    private readonly MemoryCache _cache = new(new MemoryCacheOptions());
     private readonly ConcurrentQueue<string> _requestedMics = new();
-
-    public void Dispose() => _cache.Dispose();
 
     private FinnhubStockListingMetadataProvider CreateSut(
         Func<HttpRequestMessage, HttpResponseMessage>? respond = null)
@@ -60,13 +57,11 @@ public sealed class FinnhubStockListingMetadataProviderTests : IDisposable
             };
         };
 
-        var httpClient = new HttpClient(new StubHttpMessageHandler(respond))
-        {
-            BaseAddress = new Uri("https://finnhub.io/api/v1/")
-        };
+        // The catalogue opens a scope per download and gets its FinnhubClient there (5E1).
+        var scopes = FinnhubTestServices.ScopesWithFinnhubClient(new StubHttpMessageHandler(respond));
 
         return new FinnhubStockListingMetadataProvider(
-            new FinnhubSymbolCatalog(new FinnhubClient(httpClient), _cache));
+            new FinnhubSymbolCatalog(scopes, TimeProvider.System, NullLogger<FinnhubSymbolCatalog>.Instance));
     }
 
     private static StockReference Stock(string symbol, string mic) =>

@@ -61,8 +61,11 @@ public static class DependencyInjection
             client.DefaultRequestHeaders.Add("X-Finnhub-Token", options.ApiKey);
         })
         .AddStandardResilienceHandler(ConfigureMarketDataResilience);
+        // Symbol catalog: warm up in the background and cache for six hours, so lookups are dictionary reads and cost no API calls.
+        services
+            .AddSingleton<FinnhubSymbolCatalog>()
+            .AddHostedService<FinnhubSymbolCatalogWarmUp>();
         // Provider implementations
-        services.AddScoped<FinnhubSymbolCatalog>();
         services.AddScoped<IStockSearchProvider, FinnhubStockSearchProvider>();
         services.AddScoped<ICompanyProfileProvider, FinnhubCompanyProfileProvider>();
         services.AddScoped<IQuoteProvider, FinnhubQuoteProvider>();
