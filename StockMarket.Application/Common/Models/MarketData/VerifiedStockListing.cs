@@ -17,4 +17,7 @@ public sealed record VerifiedStockListing(
     CurrencyCode Currency,
     string ProviderSymbol,
     string Provider,
-    string? Name = null);
+    string? Name = null)
+{
+    public const string AppCatalogue = "StockMarket";
+}

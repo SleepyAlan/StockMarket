@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using StockMarket.Application.Common.Models;
+using StockMarket.Application.Common.Models.MarketData;
 using StockMarket.Domain.Entities;
 using StockMarket.Domain.ValueObjects;
 using StockMarket.Infrastructure.Persistence.Repositories;
@@ -276,6 +277,96 @@ public class StockListingPersistenceTests :
 
             var repository = new StockCatalogRepository(db);
             result = await repository.GetListingIdAsync(differentExchange);
+        }
+
+        // Assert
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task GetStoredListingAsync_WhenStored_ReturnsItAsAListingFromTheAppCatalogue()
+    {
+        // Arrange
+        var company = new Company("Apple Inc", "US");
+        var listing = new StockListing(
+            company.CompanyId,
+            new TickerSymbol("AAPL"),
+            new ExchangeCode("XNAS"),
+            new CurrencyCode("USD"));
+
+        var stockRef = new StockReference(
+            new TickerSymbol("AAPL"),
+            new ExchangeCode("XNAS"));
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Companies.Add(company);
+            db.StockListings.Add(listing);
+            await db.SaveChangesAsync();
+        }
+
+        // Act
+        VerifiedStockListing? result;
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var repository = new StockCatalogRepository(db);
+            result = await repository.GetStoredListingAsync(stockRef);
+        }
+
+        // Assert: records compare by value, so this checks every field, the company's name included
+        var expected = new VerifiedStockListing(
+            stockRef, new CurrencyCode("USD"), "AAPL", VerifiedStockListing.AppCatalogue, "Apple Inc");
+        Assert.Equal(expected, result);
+    }
+
+    [Fact]
+    public async Task GetStoredListingAsync_WhenNotStored_ReturnsNull()
+    {
+        // Arrange
+        var stockRef = new StockReference(
+            new TickerSymbol("NONEXIST"),
+            new ExchangeCode("XNAS"));
+
+        // Act
+        VerifiedStockListing? result;
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var repository = new StockCatalogRepository(db);
+            result = await repository.GetStoredListingAsync(stockRef);
+        }
+
+        // Assert
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task GetStoredListingAsync_WhenOnlyTheSymbolMatches_ReturnsNull()
+    {
+        // Arrange: stored on Nasdaq
+        var company = new Company("Apple Inc", "US");
+        var listing = new StockListing(
+            company.CompanyId,
+            new TickerSymbol("AAPL"),
+            new ExchangeCode("XNAS"),
+            new CurrencyCode("USD"));
+
+        await using (var db = _fixture.CreateDbContext())
+        {
+            db.Companies.Add(company);
+            db.StockListings.Add(listing);
+            await db.SaveChangesAsync();
+        }
+
+        // Act: same symbol, asked for on NYSE
+        VerifiedStockListing? result;
+        await using (var db = _fixture.CreateDbContext())
+        {
+            var otherExchange = new StockReference(
+                new TickerSymbol("AAPL"),
+                new ExchangeCode("XNYS"));
+
+            var repository = new StockCatalogRepository(db);
+            result = await repository.GetStoredListingAsync(otherExchange);
         }
 
         // Assert

@@ -1,4 +1,5 @@
-﻿using StockMarket.Application.Abstractions.StockMarketData;
+﻿using StockMarket.Application.Abstractions.Persistence;
+using StockMarket.Application.Abstractions.StockMarketData;
 using StockMarket.Application.Common.Exceptions;
 using StockMarket.Application.Common.Models;
 using StockMarket.Application.Common.Models.MarketData;
@@ -8,15 +9,18 @@ namespace StockMarket.Application.Features.Stocks.GetStockDetails;
 public sealed class GetStockDetailsHandler
 {
     private readonly IStockListingMetadataProvider _listingProvider;
+    private readonly IStockCatalogRepository _catalogRepository;
     private readonly ICompanyProfileProvider _companyProfileProvider;
     private readonly IQuoteProvider _quoteProvider;
 
     public GetStockDetailsHandler(
         IStockListingMetadataProvider listingProvider,
+        IStockCatalogRepository catalogRepository,
         ICompanyProfileProvider companyProfileProvider,
         IQuoteProvider quoteProvider)
     {
         _listingProvider = listingProvider;
+        _catalogRepository = catalogRepository;
         _companyProfileProvider = companyProfileProvider;
         _quoteProvider = quoteProvider;
     }
@@ -41,10 +45,22 @@ public sealed class GetStockDetailsHandler
         }
 
         // Read-only operation: symbol catalogue confirms the listing and supplies its currency.
-        var listing = await _listingProvider.ResolveAsync(query.Stock, cancellationToken);
-        if (listing is null)
+        VerifiedStockListing? listing;
+        MarketDataUnavailableException? catalogueError = null;
+        try
         {
-            return null;
+            listing = await _listingProvider.ResolveAsync(query.Stock, cancellationToken);
+            if (listing is null)
+            {
+                return null;
+            }
+        }
+        catch (MarketDataUnavailableException ex)
+        {
+            listing = await _catalogRepository
+                .GetStoredListingAsync(query.Stock, cancellationToken);
+            if (listing is null) throw;
+            catalogueError = ex;
         }
 
         // Independent lookups, run together.
@@ -56,7 +72,7 @@ public sealed class GetStockDetailsHandler
 
         await Task.WhenAll(profileTask, quoteTask);
 
-        return new StockDetailsResult(listing, await profileTask, await quoteTask);
+        return new StockDetailsResult(listing, await profileTask, await quoteTask, catalogueError);
     }
 
     // Only provider failures become a result. Anything else (a bug, the caller cancelling) still throws.
