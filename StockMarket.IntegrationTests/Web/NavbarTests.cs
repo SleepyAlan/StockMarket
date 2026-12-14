@@ -7,8 +7,8 @@ using System.Text.RegularExpressions;
 namespace StockMarket.IntegrationTests.Web;
 
 /// <summary>
-/// The signed-out navbar: the Watchlists link, and the Log in and Register links that bring the visitor back to the
-/// page they were on. No database: nobody signs in here (the signed-in navbar is covered in
+/// The signed-out navbar: the Watchlists and Portfolios links, and the Log in and Register links that bring the
+/// visitor back to the page they were on. No database: nobody signs in here (the signed-in navbar is covered in
 /// <see cref="AccountPagesTests"/>).
 /// </summary>
 public sealed class NavbarTests : IClassFixture<StockMarketWebFactory>
@@ -83,6 +83,19 @@ public sealed class NavbarTests : IClassFixture<StockMarketWebFactory>
 
         // Assert: shown signed out too; the page sends visitors to log in and back
         page.Should().Contain("href=\"/watchlists\"");
+    }
+
+    [Fact]
+    public async Task Navbar_PortfoliosLink_FollowsWatchlistsAndUsesTheLowercaseRoute()
+    {
+        // Act
+        var page = await (await _client.GetAsync("/")).ReadPageAsync();
+
+        // Assert: shown signed out too, like Watchlists, and after it
+        var watchlists = page.IndexOf("href=\"/watchlists\"", StringComparison.Ordinal);
+        var portfolios = page.IndexOf("href=\"/portfolios\"", StringComparison.Ordinal);
+        watchlists.Should().BeGreaterThan(-1);
+        portfolios.Should().BeGreaterThan(watchlists);
     }
 
     private static int Occurrences(string text, string value) => Regex.Matches(text, Regex.Escape(value)).Count;
