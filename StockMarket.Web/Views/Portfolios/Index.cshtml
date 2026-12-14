@@ -1,0 +1,35 @@
+﻿@model PortfolioIndexViewModel
+@{
+  ViewData["Title"] = "Portfolios";
+}
+@* The watchlists page's column, so the two pages line up: form first, then what it lists *@
+<div class="row justify-content-center">
+  <div class="col-lg-9 col-xl-7">
+    <h1 class="h3 mb-1">Portfolios</h1>
+    <p class="text-body-secondary mb-4">Only you can see your portfolios.</p>
+
+    <partial name="_CreatePortfolioForm" model="Model.NewPortfolio" />
+
+    <div class="mt-4 pt-2">
+      @if (Model.Portfolios.Count == 0)
+      {
+        <p class="text-body-secondary mb-0">You don't have any portfolios yet.</p>
+      }
+      else
+      {
+        <h2 class="h5 mb-3">Your portfolios</h2>
+        @* Plain list items: a portfolio has no page of its own to link to yet *@
+        <ul class="list-group">
+          @foreach (var portfolio in Model.Portfolios)
+          {
+            <li class="list-group-item d-flex justify-content-between align-items-center gap-3 py-3">
+              @* The name wraps instead of truncating: phones can't hover for a title, and it's the user's own text *@
+              <span class="fw-semibold text-break">@portfolio.Name</span>
+              <span class="small text-body-secondary text-nowrap">Created @portfolio.CreatedOn</span>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  </div>
+</div>
