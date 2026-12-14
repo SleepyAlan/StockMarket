@@ -13,6 +13,9 @@ public sealed class CreatePortfolioHandler
     private readonly ICurrentUserService _currentUser;
     private readonly TimeProvider _timeProvider;
 
+    // The currency code for USD, used as the default currency for new portfolios.
+    private static readonly CurrencyCode UsdCurrencyCode =  new CurrencyCode("USD");
+
     public CreatePortfolioHandler(
         IPortfolioRepository repository,
         IUnitOfWork unitOfWork,
@@ -28,13 +31,10 @@ public sealed class CreatePortfolioHandler
     public async Task<Guid> HandleAsync(CreatePortfolioCommand command, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command, nameof(command));
+        var userId = _currentUser.UserId
+            ?? throw new UnauthorizedAccessException("User must be authenticated.");
 
-        if (_currentUser.UserId is null)
-        {
-            throw new UnauthorizedAccessException("User must be authenticated.");
-        }
-        var userId = _currentUser.UserId.Value;
-        var portfolio = new Portfolio(userId, command.Name, new CurrencyCode("USD"), _timeProvider.GetUtcNow());
+        var portfolio = new Portfolio(userId, command.Name, UsdCurrencyCode, _timeProvider.GetUtcNow());
 
         var portfolioExists = await _repository
             .PortfolioExistsByNameAsync(userId, portfolio.Name, cancellationToken);

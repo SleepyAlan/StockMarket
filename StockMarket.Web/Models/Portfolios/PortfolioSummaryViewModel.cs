@@ -2,6 +2,6 @@
 
 public sealed class PortfolioSummaryViewModel
 {
-    public required string Name { get; set; }
-    public required string CreatedOn { get; set; }
+    public required string Name { get; init; }
+    public required string CreatedOn { get; init; }
 }

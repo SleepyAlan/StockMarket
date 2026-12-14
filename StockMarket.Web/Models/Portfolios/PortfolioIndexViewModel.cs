@@ -2,6 +2,6 @@
 
 public sealed class PortfolioIndexViewModel
 {
-    public required IReadOnlyList<PortfolioSummaryViewModel> Portfolios { get; set; }
-    public required CreatePortfolioInput NewPortfolio { get; set; }
+    public required IReadOnlyList<PortfolioSummaryViewModel> Portfolios { get; init; }
+    public required CreatePortfolioInput NewPortfolio { get; init; }
 }

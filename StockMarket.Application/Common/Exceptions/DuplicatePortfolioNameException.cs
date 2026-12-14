@@ -1,6 +1,6 @@
 ﻿namespace StockMarket.Application.Common.Exceptions;
 
-public class DuplicatePortfolioNameException : Exception
+public sealed class DuplicatePortfolioNameException : Exception
 {
     public string Name { get; }
 

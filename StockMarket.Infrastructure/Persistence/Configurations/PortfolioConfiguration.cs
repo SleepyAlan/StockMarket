@@ -14,7 +14,7 @@ public sealed class PortfolioConfiguration : IEntityTypeConfiguration<Portfolio>
 
         builder.HasKey(x => x.PortfolioId);
         builder.Property(x => x.PortfolioId)
-            .ValueGeneratedNever(); // Generating id in the domain layer, so EF should not generate it\
+            .ValueGeneratedNever(); // Generating id in the domain layer, so EF should not generate it
 
         builder.Property(x => x.Name)
             .IsRequired()
@@ -23,7 +23,7 @@ public sealed class PortfolioConfiguration : IEntityTypeConfiguration<Portfolio>
         builder.Property(x => x.Currency)
             .IsRequired()
             .HasConversion(v => v.Value, v => new CurrencyCode(v))
-            .HasMaxLength(3); // Assuming ISO 4217 currency codes
+            .HasMaxLength(3);
 
         builder.HasOne<ApplicationUser>()
             .WithMany()

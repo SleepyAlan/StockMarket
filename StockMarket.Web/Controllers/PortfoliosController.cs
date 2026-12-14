@@ -15,14 +15,14 @@ namespace StockMarket.Web.Controllers;
 public sealed class PortfoliosController : Controller
 {
     private readonly GetPortfoliosHandler _getPortfolios;
-    private readonly CreatePortfolioHandler _createPortfolioHandler;
+    private readonly CreatePortfolioHandler _createPortfolio;
 
     public PortfoliosController(
         GetPortfoliosHandler getPortfolios,
         CreatePortfolioHandler createPortfolio)
     {
         _getPortfolios = getPortfolios;
-        _createPortfolioHandler = createPortfolio;
+        _createPortfolio = createPortfolio;
     }
 
     [HttpGet("")]
@@ -39,14 +39,15 @@ public sealed class PortfoliosController : Controller
             try
             {
                 var command = new CreatePortfolioCommand(newPortfolio.Name);
-                await _createPortfolioHandler.HandleAsync(command, cancellationToken);
+                await _createPortfolio.HandleAsync(command, cancellationToken);
                 TempData.AddAlert(AlertLevel.Success, $"Portfolio “{newPortfolio.Name}” created.");
-                return RedirectToAction("Index");
+                return RedirectToAction(nameof(Index));
 
             }
             catch (DuplicatePortfolioNameException)
             {
-                ModelState.AddModelError("Name", "You already have a portfolio with this name.");
+                ModelState.AddModelError(
+                    nameof(CreatePortfolioInput.Name), "You already have a portfolio with this name.");
             }
         }
 
@@ -60,6 +61,6 @@ public sealed class PortfoliosController : Controller
     {
         var portfolios = await _getPortfolios.HandleAsync(new GetPortfoliosQuery(), cancellationToken);
         var model = PortfolioMapper.ToIndexViewModel(portfolios, newPortfolio);
-        return View("Index", model);
+        return View(nameof(Index), model);
     }
 }

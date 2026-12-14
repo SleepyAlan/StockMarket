@@ -17,6 +17,7 @@ public sealed class PortfolioQueries : IPortfolioQueries
         Guid userId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Portfolios
+            .AsNoTracking()
             .Where(x => x.UserId == userId)
             .OrderBy(x => x.Name)
             .Select(x => new PortfolioSummary(x.PortfolioId, x.Name, x.CreatedAtUtc))

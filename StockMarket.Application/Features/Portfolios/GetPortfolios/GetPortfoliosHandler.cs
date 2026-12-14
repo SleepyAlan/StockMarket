@@ -22,11 +22,8 @@ public sealed class GetPortfoliosHandler
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query, nameof(query));
-        if (_currentUser.UserId is null)
-        {
-            throw new UnauthorizedAccessException("User must be authenticated.");
-        }
-        var userId = _currentUser.UserId.Value;
+        var userId = _currentUser.UserId
+            ?? throw new UnauthorizedAccessException("User must be authenticated.");
         return await _portfolioQueries.GetByUserIdAsync(userId, cancellationToken);
     }
 }
