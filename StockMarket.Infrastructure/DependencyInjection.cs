@@ -40,6 +40,8 @@ public static class DependencyInjection
         services.AddScoped<IStockCatalogRepository, StockCatalogRepository>();
         services.AddScoped<IWatchlistRepository, WatchlistRepository>();
         services.AddScoped<IWatchlistQueries, WatchlistQueries>();
+        services.AddScoped<IPortfolioRepository, PortfolioRepository>();
+        services.AddScoped<IPortfolioQueries, PortfolioQueries>();
 
         // Caching
         services.AddMemoryCache();
