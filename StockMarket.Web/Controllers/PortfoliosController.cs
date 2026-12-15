@@ -85,18 +85,16 @@ public sealed class PortfoliosController : Controller
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Details(Guid id, CancellationToken cancellationToken)
     {
-        if (ModelState.IsValid)
-        {
-            var query = new GetPortfolioDetailsQuery(id);
-            var details = await _getPortfolioDetails
-                .HandleAsync(query, cancellationToken);
+        var query = new GetPortfolioDetailsQuery(id);
+        var details = await _getPortfolioDetails
+            .HandleAsync(query, cancellationToken);
 
-            if (details is not null)
-            {
-                var model = PortfolioMapper.ToDetailsViewModel(details);
-                return View(model);
-            }
+        if (details is not null)
+        {
+            var model = PortfolioMapper.ToDetailsViewModel(details);
+            return View(model);
         }
+
         return NotFound();
     }
 
