@@ -8,8 +8,10 @@ using StockMarket.Application.Abstractions.Identity;
 using StockMarket.Application.Abstractions.Persistence;
 using StockMarket.Application.Common.Models.Portfolios;
 using StockMarket.Application.Features.Portfolios.CreatePortfolio;
+using StockMarket.Application.Features.Portfolios.GetPortfolioDetails;
 using StockMarket.Application.Features.Portfolios.GetPortfolios;
 using StockMarket.Domain.Entities;
+using StockMarket.Domain.ValueObjects;
 using StockMarket.Web.Controllers;
 using StockMarket.Web.Extensions;
 using StockMarket.Web.Models.Alerts;
@@ -44,8 +46,9 @@ public sealed class PortfoliosControllerTests
         var getPortfolios = new GetPortfoliosHandler(_queriesMock.Object, _currentUserMock.Object);
         var createPortfolio = new CreatePortfolioHandler(
             _repositoryMock.Object, _unitOfWorkMock.Object, _currentUserMock.Object, new FixedTimeProvider(Now));
+        var getPortfolioDetails = new GetPortfolioDetailsHandler(_queriesMock.Object, _currentUserMock.Object);
 
-        _sut = new PortfoliosController(getPortfolios, createPortfolio)
+        _sut = new PortfoliosController(getPortfolios, createPortfolio, getPortfolioDetails)
         {
             // Alerts go into TempData; the provider only matters when a real request saves them.
             TempData = new TempDataDictionary(new DefaultHttpContext(), Mock.Of<ITempDataProvider>())
@@ -83,6 +86,15 @@ public sealed class PortfoliosControllerTests
         // Assert: the form posts back to the page it's on
         typeof(PortfoliosController).GetMethod(nameof(PortfoliosController.Create))!
             .Should().BeDecoratedWith<HttpPostAttribute>(attribute => string.IsNullOrEmpty(attribute.Template));
+    }
+
+    [Fact]
+    public void Details_IsAGetOfAGuidId()
+    {
+        // Assert: without the constraint a malformed id still gets a 404 (it binds as Guid.Empty and finds nothing),
+        // so this is the test that notices the constraint is gone
+        typeof(PortfoliosController).GetMethod(nameof(PortfoliosController.Details))!
+            .Should().BeDecoratedWith<HttpGetAttribute>(attribute => attribute.Template == "{id:guid}");
     }
 
     #endregion
@@ -224,6 +236,56 @@ public sealed class PortfoliosControllerTests
         // Assert
         await act.Should().ThrowExactlyAsync<InvalidOperationException>();
         _sut.TempData.TakeAlerts().Should().BeEmpty();
+    }
+
+    #endregion
+
+    #region Details
+
+    [Fact]
+    public async Task Details_ForTheUsersPortfolio_ShowsIt()
+    {
+        // Arrange
+        var portfolioId = Guid.NewGuid();
+        _queriesMock
+            .Setup(x => x.GetDetailsAsync(_userId, portfolioId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PortfolioDetails(portfolioId, "Retirement", new CurrencyCode("USD"), Now));
+
+        // Act
+        var result = await _sut.Details(portfolioId, CancellationToken.None);
+
+        // Assert
+        var view = result.Should().BeOfType<ViewResult>().Subject;
+        (view.ViewName ?? "Details").Should().Be("Details"); // null means the action's own name
+        view.StatusCode.Should().BeNull(); // 200
+        var model = view.Model.Should().BeOfType<PortfolioDetailsViewModel>().Subject;
+        model.Should().BeEquivalentTo(new { Name = "Retirement", CreatedOn = "Dec 10, 2026", Currency = "USD" });
+    }
+
+    [Fact]
+    public async Task Details_WhenTheQueryFindsNothing_ReturnsNotFound()
+    {
+        // Arrange: an unknown id and someone else's portfolio both come back null, the mock's default
+
+        // Act
+        var result = await _sut.Details(Guid.NewGuid(), CancellationToken.None);
+
+        // Assert: an empty 404, which the status-code page turns into "Page not found"
+        result.Should().BeOfType<NotFoundResult>();
+    }
+
+    [Fact]
+    public async Task Details_PassesCancellationTokenToTheQuery()
+    {
+        // Arrange
+        using var cts = new CancellationTokenSource();
+        var portfolioId = Guid.NewGuid();
+
+        // Act
+        await _sut.Details(portfolioId, cts.Token);
+
+        // Assert
+        _queriesMock.Verify(x => x.GetDetailsAsync(_userId, portfolioId, cts.Token), Times.Once);
     }
 
     #endregion

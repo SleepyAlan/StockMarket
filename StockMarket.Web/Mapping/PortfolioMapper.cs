@@ -23,10 +23,23 @@ public static class PortfolioMapper
         {
             Portfolios = portfolios.Select(p => new PortfolioSummaryViewModel
             {
+                Id = p.Id,
                 Name = p.Name,
                 CreatedOn = MarketFormat.EasternDate(p.CreatedAtUtc)
             }).ToList(),
             NewPortfolio = newPortfolio
+        };
+    }
+
+    public static PortfolioDetailsViewModel ToDetailsViewModel(PortfolioDetails details)
+    {
+        ArgumentNullException.ThrowIfNull(details);
+
+        return new PortfolioDetailsViewModel
+        {
+            Name = details.Name,
+            CreatedOn = MarketFormat.EasternDate(details.CreatedAtUtc),
+            Currency = details.Currency.Value
         };
     }
 }

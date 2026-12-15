@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Mvc;
 using StockMarket.Application.Common.Exceptions;
 using StockMarket.Application.Features.Portfolios.CreatePortfolio;
+using StockMarket.Application.Features.Portfolios.GetPortfolioDetails;
 using StockMarket.Application.Features.Portfolios.GetPortfolios;
 using StockMarket.Web.Extensions;
 using StockMarket.Web.Mapping;
@@ -24,13 +25,16 @@ public sealed class PortfoliosController : Controller
 {
     private readonly GetPortfoliosHandler _getPortfolios;
     private readonly CreatePortfolioHandler _createPortfolio;
+    private readonly GetPortfolioDetailsHandler _getPortfolioDetails;
 
     public PortfoliosController(
         GetPortfoliosHandler getPortfolios,
-        CreatePortfolioHandler createPortfolio)
+        CreatePortfolioHandler createPortfolio,
+        GetPortfolioDetailsHandler getPortfolioDetails)
     {
         _getPortfolios = getPortfolios;
         _createPortfolio = createPortfolio;
+        _getPortfolioDetails = getPortfolioDetails;
     }
 
     /// <summary>GET /portfolios: the user's portfolios, A to Z, and an empty create form.</summary>
@@ -70,6 +74,24 @@ public sealed class PortfoliosController : Controller
 
         // Invalid model or duplicate portfolio name, redisplay the form with validation error.
         return await IndexViewAsync(newPortfolio, cancellationToken);
+    }
+
+    [HttpGet("{id:guid}")]
+    public async Task<IActionResult> Details(Guid id, CancellationToken cancellationToken)
+    {
+        if (ModelState.IsValid)
+        {
+            var query = new GetPortfolioDetailsQuery(id);
+            var details = await _getPortfolioDetails
+                .HandleAsync(query, cancellationToken);
+
+            if (details is not null)
+            {
+                var model = PortfolioMapper.ToDetailsViewModel(details);
+                return View(model);
+            }
+        }
+        return NotFound();
     }
 
     /// <summary>

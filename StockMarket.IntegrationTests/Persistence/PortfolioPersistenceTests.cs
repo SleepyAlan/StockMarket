@@ -10,7 +10,7 @@ namespace StockMarket.IntegrationTests.Persistence;
 
 /// <summary>
 /// Portfolios against a real SQL Server: what the table stores, the unique (UserId, Name) index under the database's
-/// case-insensitive collation, the cascade from accounts, and the repository and query behind the portfolios page.
+/// case-insensitive collation, the cascade from accounts, and the repository and queries behind the portfolio pages.
 /// </summary>
 public sealed class PortfolioPersistenceTests :
     IClassFixture<SqlServerFixture>,
@@ -269,6 +269,81 @@ public sealed class PortfolioPersistenceTests :
 
         // Assert
         Assert.Empty(actual);
+    }
+
+    #endregion
+
+    #region Queries GetDetailsAsync
+
+    [Fact]
+    public async Task GetDetailsAsync_ForTheOwner_ReturnsIdNameCurrencyAndCreatedAt()
+    {
+        // Arrange
+        Guid userId = Guid.CreateVersion7();
+        var portfolio = new Portfolio(userId, "Retirement", Usd, CreatedAt);
+        await SaveAsync(NewUser(userId), portfolio);
+
+        // Act
+        await using var db = _fixture.CreateDbContext();
+        var actual = await new PortfolioQueries(db).GetDetailsAsync(userId, portfolio.PortfolioId);
+
+        // Assert
+        Assert.NotNull(actual);
+        Assert.Equal(portfolio.PortfolioId, actual.Id);
+        Assert.Equal("Retirement", actual.Name);
+        Assert.Equal(Usd, actual.Currency);
+        Assert.Equal(CreatedAt, actual.CreatedAtUtc);
+        Assert.Equal(TimeSpan.Zero, actual.CreatedAtUtc.Offset); // DateTimeOffset equality ignores the offset
+    }
+
+    [Fact]
+    public async Task GetDetailsAsync_ForAnotherUsersPortfolio_ReturnsNull()
+    {
+        // Arrange: the id exists, but asking as anyone other than its owner must look like an id that doesn't
+        Guid ownerId = Guid.CreateVersion7();
+        Guid otherUserId = Guid.CreateVersion7();
+        var ownersPortfolio = new Portfolio(ownerId, "Retirement", Usd, CreatedAt);
+        await SaveAsync(NewUser(ownerId), NewUser(otherUserId), ownersPortfolio);
+
+        // Act
+        await using var db = _fixture.CreateDbContext();
+        var actual = await new PortfolioQueries(db).GetDetailsAsync(otherUserId, ownersPortfolio.PortfolioId);
+
+        // Assert
+        Assert.Null(actual);
+    }
+
+    [Fact]
+    public async Task GetDetailsAsync_WhenNoPortfolioHasTheId_ReturnsNull()
+    {
+        // Arrange: the user has a portfolio, just not this one
+        Guid userId = Guid.CreateVersion7();
+        await SaveAsync(NewUser(userId), new Portfolio(userId, "Retirement", Usd, CreatedAt));
+
+        // Act
+        await using var db = _fixture.CreateDbContext();
+        var actual = await new PortfolioQueries(db).GetDetailsAsync(userId, Guid.CreateVersion7());
+
+        // Assert
+        Assert.Null(actual);
+    }
+
+    [Fact]
+    public async Task GetDetailsAsync_WithACanceledToken_ThrowsOperationCanceledException()
+    {
+        // Arrange: canceled before the call, so the query only succeeds if the token never reaches EF Core
+        Guid userId = Guid.CreateVersion7();
+        var portfolio = new Portfolio(userId, "Retirement", Usd, CreatedAt);
+        await SaveAsync(NewUser(userId), portfolio);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        await using var db = _fixture.CreateDbContext();
+
+        // Act
+        var act = () => new PortfolioQueries(db).GetDetailsAsync(userId, portfolio.PortfolioId, cts.Token);
+
+        // Assert: ThrowsAny, because the provider may throw TaskCanceledException, a subclass
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(act);
     }
 
     #endregion

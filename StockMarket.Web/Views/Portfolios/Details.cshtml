@@ -1,0 +1,22 @@
+﻿@model PortfolioDetailsViewModel
+@{
+  ViewData["Title"] = Model.Name;
+}
+@* Stored data only: the page works while the market-data provider is down *@
+<div class="row justify-content-center">
+  <div class="col-lg-9 col-xl-7">
+    <a class="icon-link small mb-2" asp-action="Index">
+      <svg class="bi" width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+      Portfolios
+    </a>
+    <h1 class="h3 mb-1 text-break">@Model.Name</h1>
+    @* The currency code follows the date, as the stock header lists its identifiers: amounts in USD show only "$",
+       so this line says which dollar *@
+    <p class="text-body-secondary mb-4">
+      Created @Model.CreatedOn <span aria-hidden="true">&middot;</span> @Model.Currency
+    </p>
+
+    <p class="text-body-secondary mb-0">This portfolio has no transactions yet.</p>
+  </div>
+</div>

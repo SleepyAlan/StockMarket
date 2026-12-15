@@ -18,17 +18,18 @@
       else
       {
         <h2 class="h5 mb-3">Your portfolios</h2>
-        @* Plain list items: a portfolio has no page of its own to link to yet *@
-        <ul class="list-group">
+        @* Each row is one link to its portfolio, as on the watchlists page *@
+        <div class="list-group">
           @foreach (var portfolio in Model.Portfolios)
           {
-            <li class="list-group-item d-flex justify-content-between align-items-center gap-3 py-3">
+            <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center gap-3 py-3"
+               asp-action="Details" asp-route-id="@portfolio.Id">
               @* The name wraps instead of truncating: phones can't hover for a title, and it's the user's own text *@
               <span class="fw-semibold text-break">@portfolio.Name</span>
               <span class="small text-body-secondary text-nowrap">Created @portfolio.CreatedOn</span>
-            </li>
+            </a>
           }
-        </ul>
+        </div>
       }
     </div>
   </div>

@@ -5,6 +5,7 @@
 /// </summary>
 public sealed class PortfolioSummaryViewModel
 {
+    public required Guid Id { get; init; }
     public required string Name { get; init; }
     public required string CreatedOn { get; init; }
 }
