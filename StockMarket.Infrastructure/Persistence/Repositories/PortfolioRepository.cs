@@ -4,6 +4,7 @@ using StockMarket.Domain.Entities;
 
 namespace StockMarket.Infrastructure.Persistence.Repositories;
 
+/// <summary>The EF Core implementation of <see cref="IPortfolioRepository"/>.</summary>
 public sealed class PortfolioRepository : IPortfolioRepository
 {
     private readonly ApplicationDbContext _dbContext;
@@ -12,11 +13,14 @@ public sealed class PortfolioRepository : IPortfolioRepository
     {
         _dbContext = dbContext;
     }
+    /// <inheritdoc/>
     public async Task AddAsync(Portfolio portfolio, CancellationToken cancellationToken = default)
     {
         await _dbContext.Portfolios.AddAsync(portfolio, cancellationToken);
     }
 
+    /// <inheritdoc/>
+    /// <remarks>Runs in SQL Server, so the comparison follows the column's collation.</remarks>
     public async Task<bool> PortfolioExistsByNameAsync(Guid userId, string name, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Portfolios

@@ -2,8 +2,12 @@
 
 namespace StockMarket.Domain.Entities;
 
+/// <summary>
+/// A user's named portfolio: its owner, its name, the currency its amounts are in, and when it was created.
+/// </summary>
 public sealed class Portfolio
 {
+    /// <summary>The most characters a name can have once trimmed; the column and the create form use it too.</summary>
     public const int NameMaxLength = 100;
     public Guid PortfolioId { get; private set; }
     public Guid UserId { get; private set; }
@@ -12,6 +16,15 @@ public sealed class Portfolio
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
     private Portfolio() { } // EF Core
+    /// <summary>
+    /// Creates a portfolio for <paramref name="userId"/> with a new id. The name is trimmed, and
+    /// <paramref name="createdAt"/> is stored as the same instant in UTC, whatever its offset.
+    /// </summary>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="userId"/> is empty, or <paramref name="name"/> is blank or longer than
+    /// <see cref="NameMaxLength"/> after trimming.
+    /// </exception>
+    /// <exception cref="ArgumentNullException"><paramref name="currency"/> is null.</exception>
     public Portfolio(Guid userId, string name, CurrencyCode currency, DateTimeOffset createdAt)
     {
         if (userId == Guid.Empty)

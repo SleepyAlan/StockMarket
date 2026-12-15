@@ -6,8 +6,18 @@ using StockMarket.Infrastructure.Identity;
 
 namespace StockMarket.Infrastructure.Persistence.Configurations;
 
+/// <summary>
+/// Maps <see cref="Portfolio"/> to the Portfolios table: the key, the name and currency columns, the owner
+/// relationship, and the unique (UserId, Name) index.
+/// </summary>
+/// <remarks>
+/// The name column uses the database's default collation, which on SQL Server ignores case, so "Retirement" and
+/// "retirement" collide in the index just as they do in the create handler's duplicate check. Deleting an
+/// account deletes its portfolios.
+/// </remarks>
 public sealed class PortfolioConfiguration : IEntityTypeConfiguration<Portfolio>
 {
+    /// <inheritdoc/>
     public void Configure(EntityTypeBuilder<Portfolio> builder)
     {
         builder.ToTable("Portfolios");

@@ -4,6 +4,9 @@ using StockMarket.Application.Common.Models.Portfolios;
 
 namespace StockMarket.Infrastructure.Persistence.Queries;
 
+/// <summary>
+/// The EF Core implementation of <see cref="IPortfolioQueries"/>: projections read straight from the database.
+/// </summary>
 public sealed class PortfolioQueries : IPortfolioQueries
 {
     private readonly ApplicationDbContext _dbContext;
@@ -13,6 +16,11 @@ public sealed class PortfolioQueries : IPortfolioQueries
         _dbContext = dbContext;
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Sorts before projecting: EF Core can't trace <c>PortfolioSummary.Name</c> back to a column through the
+    /// record's constructor, so an OrderBy after the Select can't be translated to SQL.
+    /// </remarks>
     public async Task<IReadOnlyList<PortfolioSummary>> GetByUserIdAsync(
         Guid userId, CancellationToken cancellationToken = default)
     {

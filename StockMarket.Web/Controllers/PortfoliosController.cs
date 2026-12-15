@@ -10,6 +10,14 @@ using StockMarket.Web.Models.Portfolios;
 
 namespace StockMarket.Web.Controllers;
 
+/// <summary>
+/// The signed-in user's portfolios: the list, and the form that creates one. Ownership is checked by the
+/// Application handlers, never here.
+/// </summary>
+/// <remarks>
+/// <c>[Authorize]</c> is on the class, so no action can be left open by mistake; a signed-out visitor is sent to
+/// /account/login with a return URL. The global antiforgery filter covers the POST.
+/// </remarks>
 [Authorize]
 [Route("portfolios")]
 public sealed class PortfoliosController : Controller
@@ -25,12 +33,22 @@ public sealed class PortfoliosController : Controller
         _createPortfolio = createPortfolio;
     }
 
+    /// <summary>GET /portfolios: the user's portfolios, A to Z, and an empty create form.</summary>
     [HttpGet("")]
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
         return await IndexViewAsync(new CreatePortfolioInput(), cancellationToken);
     }
 
+    /// <summary>
+    /// POST /portfolios: creates a portfolio from the form, then redirects to the list with a success alert
+    /// (post/redirect/get, so refreshing doesn't post again).
+    /// </summary>
+    /// <remarks>
+    /// Invalid input and a name the user already has both show the list again, with what was typed and the error
+    /// under the field.
+    /// </remarks>
+    /// <returns>A redirect to the list when the portfolio is created; otherwise the Index view.</returns>
     [HttpPost("")]
     public async Task<IActionResult> Create(CreatePortfolioInput newPortfolio, CancellationToken cancellationToken)
     {
@@ -42,7 +60,6 @@ public sealed class PortfoliosController : Controller
                 await _createPortfolio.HandleAsync(command, cancellationToken);
                 TempData.AddAlert(AlertLevel.Success, $"Portfolio “{newPortfolio.Name}” created.");
                 return RedirectToAction(nameof(Index));
-
             }
             catch (DuplicatePortfolioNameException)
             {
@@ -55,6 +72,11 @@ public sealed class PortfoliosController : Controller
         return await IndexViewAsync(newPortfolio, cancellationToken);
     }
 
+    /// <summary>
+    /// The Index view with the user's portfolios and <paramref name="newPortfolio"/> in the form: a fresh input on
+    /// a visit, the posted one after a failed create. The view is named because a failed POST would otherwise look
+    /// for Create.cshtml.
+    /// </summary>
     private async Task<IActionResult> IndexViewAsync(
         CreatePortfolioInput newPortfolio,
         CancellationToken cancellationToken)
