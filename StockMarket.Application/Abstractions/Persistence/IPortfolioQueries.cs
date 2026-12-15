@@ -14,4 +14,7 @@ public interface IPortfolioQueries
     /// <returns>Only that user's portfolios; an empty list when there are none.</returns>
     Task<IReadOnlyList<PortfolioSummary>> GetByUserIdAsync(
         Guid userId, CancellationToken cancellationToken = default);
+
+    Task<PortfolioDetails?> GetDetailsAsync(
+        Guid userId, Guid portfolioId, CancellationToken cancellationToken = default);
 }

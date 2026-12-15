@@ -11,6 +11,7 @@ using StockMarket.Application.Features.Watchlists.RemoveStockFromWatchlist;
 using StockMarket.Application.Features.Watchlists.GetWatchlistMemberships;
 using StockMarket.Application.Features.Portfolios.GetPortfolios;
 using StockMarket.Application.Features.Portfolios.CreatePortfolio;
+using StockMarket.Application.Features.Portfolios.GetPortfolioDetails;
 
 namespace StockMarket.Application;
 
@@ -30,7 +31,8 @@ public static class DependencyInjection
             .AddScoped<GetWatchlistsHandler>()
             .AddScoped<GetWatchlistDetailsHandler>()
             .AddScoped<GetWatchlistMembershipsHandler>()
-            .AddScoped<GetPortfoliosHandler>();
+            .AddScoped<GetPortfoliosHandler>()
+            .AddScoped<GetPortfolioDetailsHandler>();
 
         services // Commands
             .AddScoped<CreateWatchlistHandler>()
