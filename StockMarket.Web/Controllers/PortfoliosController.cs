@@ -12,8 +12,8 @@ using StockMarket.Web.Models.Portfolios;
 namespace StockMarket.Web.Controllers;
 
 /// <summary>
-/// The signed-in user's portfolios: the list, and the form that creates one. Ownership is checked by the
-/// Application handlers, never here.
+/// The signed-in user's portfolios: the list with its create form, and each portfolio's own page. Ownership is
+/// checked by the Application handlers, never here.
 /// </summary>
 /// <remarks>
 /// <c>[Authorize]</c> is on the class, so no action can be left open by mistake; a signed-out visitor is sent to
@@ -76,6 +76,12 @@ public sealed class PortfoliosController : Controller
         return await IndexViewAsync(newPortfolio, cancellationToken);
     }
 
+    /// <summary>GET /portfolios/{id}: one of the user's portfolios.</summary>
+    /// <remarks>
+    /// An unknown id and someone else's portfolio both get a 404, so guessing ids reveals nothing. A malformed id never
+    /// reaches this action: the guid route constraint turns it away first.
+    /// </remarks>
+    /// <returns>The Details view, or an empty 404 that the status-code page renders as "Page not found".</returns>
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Details(Guid id, CancellationToken cancellationToken)
     {

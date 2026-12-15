@@ -1,7 +1,8 @@
 ﻿namespace StockMarket.Web.Models.Portfolios;
 
 /// <summary>
-/// One row on /portfolios: a portfolio's name, and the New York date it was created, such as "Dec 10, 2026".
+/// One row on /portfolios, a link to the portfolio's page: the id for that link, the name, and the New York date
+/// it was created, such as "Dec 10, 2026".
 /// </summary>
 public sealed class PortfolioSummaryViewModel
 {

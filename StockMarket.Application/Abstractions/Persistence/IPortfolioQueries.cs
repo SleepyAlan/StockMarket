@@ -15,6 +15,16 @@ public interface IPortfolioQueries
     Task<IReadOnlyList<PortfolioSummary>> GetByUserIdAsync(
         Guid userId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// One portfolio, if it belongs to <paramref name="userId"/>. A portfolio that doesn't exist and one that belongs
+    /// to someone else get the same answer, null, so callers can't tell them apart.
+    /// </summary>
+    /// <param name="userId">
+    /// Whose portfolio it must be: the signed-in user, never a value taken from the request.
+    /// </param>
+    /// <param name="portfolioId">Which portfolio, usually from the URL.</param>
+    /// <param name="cancellationToken">Cancels the query.</param>
+    /// <returns>The portfolio's details, or null.</returns>
     Task<PortfolioDetails?> GetDetailsAsync(
         Guid userId, Guid portfolioId, CancellationToken cancellationToken = default);
 }

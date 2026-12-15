@@ -31,6 +31,11 @@ public static class PortfolioMapper
         };
     }
 
+    /// <summary>
+    /// A portfolio page's model: the creation date as a New York date, like every other date in the app, and the
+    /// currency as its code.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="details"/> is null.</exception>
     public static PortfolioDetailsViewModel ToDetailsViewModel(PortfolioDetails details)
     {
         ArgumentNullException.ThrowIfNull(details);

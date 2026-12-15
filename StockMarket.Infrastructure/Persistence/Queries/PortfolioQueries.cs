@@ -32,6 +32,11 @@ public sealed class PortfolioQueries : IPortfolioQueries
             .ToListAsync(cancellationToken);
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// One query: the owner and the id are filtered together, so someone else's portfolio finds no row, exactly like
+    /// an id that doesn't exist. Nothing else is read, so there's no empty case to confuse with a missing one.
+    /// </remarks>
     public async Task<PortfolioDetails?> GetDetailsAsync(
         Guid userId, Guid portfolioId, CancellationToken cancellationToken = default)
     {
