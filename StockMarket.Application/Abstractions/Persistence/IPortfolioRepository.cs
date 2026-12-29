@@ -18,4 +18,7 @@ public interface IPortfolioRepository
     /// <summary>Adds a new portfolio, to be stored by the unit of work's next save.</summary>
     Task AddAsync(
         Portfolio portfolio, CancellationToken cancellationToken = default);
+
+    Task<Portfolio?> GetPortfolioByIdAsync(
+        Guid portfolioId, CancellationToken cancellationToken = default);
 }

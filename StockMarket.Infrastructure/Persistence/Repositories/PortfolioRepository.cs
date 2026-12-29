@@ -19,6 +19,13 @@ public sealed class PortfolioRepository : IPortfolioRepository
         await _dbContext.Portfolios.AddAsync(portfolio, cancellationToken);
     }
 
+    public async Task<Portfolio?> GetPortfolioByIdAsync(Guid portfolioId, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Portfolios
+            .Include(x => x.Transactions)
+            .SingleOrDefaultAsync(x => x.PortfolioId == portfolioId, cancellationToken);
+    }
+
     /// <inheritdoc/>
     /// <remarks>Runs in SQL Server, so the comparison follows the column's collation.</remarks>
     public async Task<bool> PortfolioExistsByNameAsync(Guid userId, string name, CancellationToken cancellationToken = default)

@@ -40,6 +40,16 @@ public sealed class PortfolioConfiguration : IEntityTypeConfiguration<Portfolio>
             .HasForeignKey(x => x.UserId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        // Deleting a portfolio deletes its transactions.
+        builder.HasMany(x => x.Transactions)
+            .WithOne()
+            .HasForeignKey(x => x.PortfolioId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Navigation(x => x.Transactions)
+            .HasField("_transactions")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
         builder.HasIndex(x => new { x.UserId, x.Name })
             .IsUnique();
     }

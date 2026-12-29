@@ -14,6 +14,8 @@ public sealed class Portfolio
     public string Name { get; private set; } = string.Empty;
     public CurrencyCode Currency { get; private set; } = null!;
     public DateTimeOffset CreatedAtUtc { get; private set; }
+    public IReadOnlyCollection<PortfolioTransaction> Transactions => _transactions.AsReadOnly();
+    private readonly List<PortfolioTransaction> _transactions = new();
 
     private Portfolio() { } // EF Core
     /// <summary>
@@ -44,5 +46,20 @@ public sealed class Portfolio
         Name = trimmedName;
         Currency = currency;
         CreatedAtUtc = createdAt.ToUniversalTime();
+    }
+
+    public void RecordDeposit(Money amount, DateOnly date, DateTimeOffset recordedAt)
+    {
+        ArgumentNullException.ThrowIfNull(amount, nameof(amount));
+        if (amount.Currency != Currency)
+        {
+            throw new ArgumentException("Amount currency does not match portfolio currency.", nameof(amount));
+        }
+
+        var highestSequence = _transactions.Count > 0 ? _transactions.Max(t => t.Sequence) : 0;
+        var sequence = highestSequence + 1;
+
+        var transaction = PortfolioTransaction.Deposit(PortfolioId, sequence, date, amount.Amount, recordedAt);
+        _transactions.Add(transaction);
     }
 }

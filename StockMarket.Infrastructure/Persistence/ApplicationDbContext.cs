@@ -16,6 +16,7 @@ public sealed class ApplicationDbContext :
     public DbSet<Watchlist> Watchlists => Set<Watchlist>(); 
     public DbSet<WatchlistItem> WatchlistItems => Set<WatchlistItem>();
     public DbSet<Portfolio> Portfolios => Set<Portfolio>();
+    public DbSet<PortfolioTransaction> PortfolioTransactions => Set<PortfolioTransaction>();
 
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options): base(options)
     {
