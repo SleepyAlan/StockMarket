@@ -1,4 +1,5 @@
-﻿using StockMarket.Domain.ValueObjects;
+﻿using StockMarket.Domain.Services;
+using StockMarket.Domain.ValueObjects;
 using System.Globalization;
 
 namespace StockMarket.Web.Presentation;
@@ -20,9 +21,21 @@ public static class MarketFormat
         string text = Round(price.Amount, DecimalsFor(price.Amount))
             .ToString(NumberPattern(price.Amount), CultureInfo.InvariantCulture);
 
-        return price.Currency.Value.Equals("USD", StringComparison.OrdinalIgnoreCase)
-            ? $"${text}"
-            : text;
+        return Symbol(price.Currency) + text;
+    }
+
+    /// <summary>
+    /// "$1,500.00": an amount of money, such as a deposit, always to the cent; a negative one is "−$50.00". Market
+    /// prices use <see cref="Price"/>, which shows up to four decimals under $1.
+    /// </summary>
+    public static string Amount(Money amount)
+    {
+        ArgumentNullException.ThrowIfNull(amount);
+
+        decimal cents = Round(amount.Amount, 2);
+        string text = Symbol(amount.Currency) + Math.Abs(cents).ToString("#,##0.00", CultureInfo.InvariantCulture);
+
+        return cents < 0m ? Minus + text : text;
     }
 
     /// <summary>
@@ -95,6 +108,9 @@ public static class MarketFormat
         MarketTime.TradingDate(instant).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     #region Helpers
+
+    // Only USD gets a symbol: "$" alone would be ambiguous for other dollars, and the page shows the code.
+    private static string Symbol(CurrencyCode currency) => currency.Value == "USD" ? "$" : string.Empty;
 
     // $1 and up: cents. Under $1: up to 4 decimals, the tick size sub-dollar stocks trade in.
     private static int DecimalsFor(decimal price) => price < 1m ? 4 : 2;

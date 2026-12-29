@@ -1,4 +1,4 @@
-﻿namespace StockMarket.Web.Presentation;
+﻿namespace StockMarket.Domain.Services;
 
 /// <summary>
 /// The market's own clock. US exchanges keep New York time, so "today" and "midnight" mean New York's, whatever the

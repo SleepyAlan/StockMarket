@@ -1,7 +1,7 @@
 ﻿using FluentAssertions;
-using StockMarket.Web.Presentation;
+using StockMarket.Domain.Services;
 
-namespace StockMarket.Web.Tests.Presentation;
+namespace StockMarket.Domain.Tests.ServiceTests;
 
 public sealed class MarketTimeTests
 {

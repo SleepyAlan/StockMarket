@@ -1,4 +1,4 @@
-﻿using StockMarket.Web.Presentation;
+﻿using StockMarket.Domain.Services;
 
 namespace StockMarket.Web.Mapping;
 
