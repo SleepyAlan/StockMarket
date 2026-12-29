@@ -66,6 +66,78 @@ public sealed class MarketFormatTests
 
     #endregion
 
+    #region Amount
+
+    [Theory]
+    [InlineData("1500", "$1,500.00")]
+    [InlineData("1234567.8", "$1,234,567.80")]
+    [InlineData("0.01", "$0.01")]
+    [InlineData("0.5", "$0.50")]
+    [InlineData("0", "$0.00")]
+    public void Amount_ShowsCentsAndSeparators(string amount, string expected)
+    {
+        // Act
+        var text = MarketFormat.Amount(Usd(amount));
+
+        // Assert
+        text.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("0.4512", "$0.45")] // Price shows $0.4512
+    [InlineData("0.125", "$0.13")] // banker's rounding would give $0.12
+    [InlineData("-0.125", Minus + "$0.13")]
+    public void Amount_WithMoreThanTwoDecimals_RoundsToTheCentAwayFromZero(string amount, string expected)
+    {
+        // Act
+        var text = MarketFormat.Amount(Usd(amount));
+
+        // Assert
+        text.Should().Be(expected);
+    }
+
+    [Fact]
+    public void Amount_WhenNegative_PutsTheMinusBeforeTheSymbol()
+    {
+        // Act
+        var text = MarketFormat.Amount(Usd("-1500"));
+
+        // Assert
+        text.Should().Be($"{Minus}$1,500.00");
+    }
+
+    [Fact]
+    public void Amount_ThatRoundsToZero_HasNoMinus()
+    {
+        // Act
+        var text = MarketFormat.Amount(Usd("-0.004"));
+
+        // Assert
+        text.Should().Be("$0.00");
+    }
+
+    [Fact]
+    public void Amount_InAnotherCurrency_HasNoSymbol()
+    {
+        // Act: "$" alone would look like US dollars
+        var text = MarketFormat.Amount(new Money(1500m, new CurrencyCode("CAD")));
+
+        // Assert
+        text.Should().Be("1,500.00");
+    }
+
+    [Fact]
+    public void Amount_WhenNull_ThrowsArgumentNullException()
+    {
+        // Act
+        var act = () => MarketFormat.Amount(null!);
+
+        // Assert
+        act.Should().Throw<ArgumentNullException>().WithParameterName("amount");
+    }
+
+    #endregion
+
     #region Change
 
     [Fact]
@@ -255,6 +327,7 @@ public sealed class MarketFormatTests
         {
             // Act and assert
             MarketFormat.Price(Usd("1234.5")).Should().Be("$1,234.50");
+            MarketFormat.Amount(Usd("1234.5")).Should().Be("$1,234.50");
             MarketFormat.EasternTime(WinterAfternoonUtc).Should().Be("Nov 28, 1:00 PM ET");
             MarketFormat.Date(new DateOnly(1980, 12, 12)).Should().Be("Dec 12, 1980");
             MarketFormat.EasternDate(WinterAfternoonUtc).Should().Be("Nov 28, 2026");
