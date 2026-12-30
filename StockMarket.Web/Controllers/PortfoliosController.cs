@@ -167,8 +167,9 @@ public sealed class PortfoliosController : Controller
         catch (TransactionDateOutOfRangeException ex)
         {
             ModelState.AddModelError("Deposit.Date",
-                $"Enter a date from {ex.Earliest:MMM d, yyyy} to {ex.Latest:MMM d, yyyy} (today in New York).");
-            return await GetDepositView(id, deposit, date, cancellationToken);
+                $"Enter a date from {MarketFormat.Date(ex.Earliest)} to {MarketFormat.Date(ex.Latest)} (today in New York).");
+            
+            return await GetDepositView(id, deposit, ex.Latest, cancellationToken);
         }
         
         TempData.AddAlert(AlertLevel.Success, $"Deposit of {MarketFormat.Amount(money)} recorded for {MarketFormat.Date(date)}.");
