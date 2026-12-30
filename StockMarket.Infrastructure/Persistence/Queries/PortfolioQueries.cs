@@ -40,14 +40,29 @@ public sealed class PortfolioQueries : IPortfolioQueries
     public async Task<PortfolioDetails?> GetDetailsAsync(
         Guid userId, Guid portfolioId, CancellationToken cancellationToken = default)
     {
-        return await _dbContext.Portfolios
+        var portfolio = await _dbContext.Portfolios
             .AsNoTracking()
             .Where(x => x.UserId == userId && x.PortfolioId == portfolioId)
-            .Select(x => new PortfolioDetails(
-                x.PortfolioId,
-                x.Name,
-                x.Currency,
-                x.CreatedAtUtc))
+            .Select(x => new { x.PortfolioId, x.Name, x.Currency, x.CreatedAtUtc })
             .SingleOrDefaultAsync(cancellationToken);
+
+        if (portfolio is null)
+        {
+            return null;
+        }
+
+        var transactions = await _dbContext.PortfolioTransactions
+            .AsNoTracking()
+            .Where(x => x.PortfolioId == portfolioId)
+            .OrderBy(x => x.Date)
+            .Select(x => new PortfolioTransactionSummary(x.Date, x.Type, x.Amount))
+            .ToListAsync(cancellationToken);
+
+        return new PortfolioDetails(
+            portfolio.PortfolioId,
+            portfolio.Name,
+            portfolio.Currency,
+            portfolio.CreatedAtUtc,
+            transactions);
     }
 }

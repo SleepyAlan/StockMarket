@@ -11,4 +11,5 @@ public sealed record PortfolioDetails(
     Guid Id,
     string Name,
     CurrencyCode Currency,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    IReadOnlyList<PortfolioTransactionSummary> Transactions);

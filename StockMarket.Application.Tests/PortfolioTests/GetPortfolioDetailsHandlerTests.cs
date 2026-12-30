@@ -59,7 +59,7 @@ public sealed class GetPortfolioDetailsHandlerTests
     public async Task HandleAsync_AsksForTheCurrentUsersPortfolioAndReturnsIt()
     {
         // Arrange: the mock answers only for (current user, requested portfolio), so swapped ids would get null
-        var details = new PortfolioDetails(_portfolioId, "Retirement", new CurrencyCode("USD"), Created);
+        var details = new PortfolioDetails(_portfolioId, "Retirement", new CurrencyCode("USD"), Created, []);
         _queriesMock
             .Setup(x => x.GetDetailsAsync(_userId, _portfolioId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(details);
