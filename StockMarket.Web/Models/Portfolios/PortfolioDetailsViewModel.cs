@@ -2,7 +2,8 @@
 
 /// <summary>
 /// Everything a portfolio's page renders, ready to show: the name, the New York date it was created
-/// ("Dec 14, 2026"), its currency code ("USD") and its id, for the link to the deposit form.
+/// ("Dec 14, 2026"), its currency code ("USD"), its id, for the link to the deposit form, and its transactions, newest
+/// first. When there are none, the page says so instead of showing a table.
 /// </summary>
 public sealed class PortfolioDetailsViewModel
 {

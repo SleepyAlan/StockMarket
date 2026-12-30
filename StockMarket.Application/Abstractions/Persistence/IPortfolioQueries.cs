@@ -16,15 +16,18 @@ public interface IPortfolioQueries
         Guid userId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// One portfolio, if it belongs to <paramref name="userId"/>. A portfolio that doesn't exist and one that belongs
-    /// to someone else get the same answer, null, so callers can't tell them apart.
+    /// One portfolio with its transactions, if it belongs to <paramref name="userId"/>. A portfolio that doesn't exist
+    /// and one that belongs to someone else get the same answer, null, so callers can't tell them apart.
     /// </summary>
     /// <param name="userId">
     /// Whose portfolio it must be: the signed-in user, never a value taken from the request.
     /// </param>
     /// <param name="portfolioId">Which portfolio, usually from the URL.</param>
-    /// <param name="cancellationToken">Cancels the query.</param>
-    /// <returns>The portfolio's details, or null.</returns>
+    /// <param name="cancellationToken">Cancels the queries.</param>
+    /// <returns>
+    /// The portfolio, or null. Its transactions are sorted newest first, by date and then by sequence, both descending;
+    /// the list is empty when there are none.
+    /// </returns>
     Task<PortfolioDetails?> GetDetailsAsync(
         Guid userId, Guid portfolioId, CancellationToken cancellationToken = default);
 }

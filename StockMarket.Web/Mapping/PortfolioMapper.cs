@@ -34,9 +34,14 @@ public static class PortfolioMapper
     }
 
     /// <summary>
-    /// A portfolio page's model: the creation date as a New York date, like every other date in the app, and the
-    /// currency as its code.
+    /// A portfolio page's model: the creation date as a New York date, like every other date in the app, the currency
+    /// as its code, and one row per transaction in the order given (the query sorts them), with its amount in the
+    /// portfolio's currency.
     /// </summary>
+    /// <remarks>
+    /// A transaction's date is already a New York calendar date, so it's only formatted. The creation time is an
+    /// instant, so it's converted first.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="details"/> is null.</exception>
     public static PortfolioDetailsViewModel ToDetailsViewModel(PortfolioDetails details)
     {

@@ -34,8 +34,11 @@ public sealed class PortfolioQueries : IPortfolioQueries
 
     /// <inheritdoc/>
     /// <remarks>
-    /// One query: the owner and the id are filtered together, so someone else's portfolio finds no row, exactly like
-    /// an id that doesn't exist. Nothing else is read, so there's no empty case to confuse with a missing one.
+    /// Two queries, and the first guards the second. It filters by the owner and the id together, so someone else's
+    /// portfolio finds no row, exactly like an id that doesn't exist, and null is returned before anything else is
+    /// read. That's why the second can filter by the portfolio's id alone. It also keeps a portfolio without
+    /// transactions, which gets an empty list, apart from a missing one. Both sort keys descend, so of two
+    /// transactions on the same day, the one recorded last comes first.
     /// </remarks>
     public async Task<PortfolioDetails?> GetDetailsAsync(
         Guid userId, Guid portfolioId, CancellationToken cancellationToken = default)
