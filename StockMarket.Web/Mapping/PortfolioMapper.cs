@@ -1,5 +1,6 @@
 ﻿using StockMarket.Application.Common.Models.Portfolios;
 using StockMarket.Domain.Entities;
+using StockMarket.Domain.ValueObjects;
 using StockMarket.Web.Models.Portfolios;
 using StockMarket.Web.Presentation;
 
@@ -46,7 +47,13 @@ public static class PortfolioMapper
             Id = details.Id,
             Name = details.Name,
             CreatedOn = MarketFormat.EasternDate(details.CreatedAtUtc),
-            Currency = details.Currency.Value
+            Currency = details.Currency.Value,
+            Transactions = details.Transactions.Select(t => new PortfolioTransactionViewModel
+            {
+                Date = MarketFormat.Date(t.Date),
+                Type = t.Type.ToString(),
+                Amount = MarketFormat.Amount(new Money(t.Amount, details.Currency))
+            }).ToList()
         };
     }
 

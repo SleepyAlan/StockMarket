@@ -16,6 +16,37 @@
       Created @Model.CreatedOn <span aria-hidden="true">&middot;</span> @Model.Currency
     </p>
 
+    @if (Model.Transactions.Count == 0)
+    {
+      @* Before the button, as on an empty watchlist: what's missing, then the way to add it *@
+      <p class="text-body-secondary mb-3">This portfolio has no transactions yet.</p>
+    }
     <a class="btn btn-primary" asp-action="Deposit" asp-route-id="@Model.Id">Record a deposit</a>
+
+    @if (Model.Transactions.Count > 0)
+    {
+      <h2 id="transactions-heading" class="h5 mt-4 pt-2 mb-2">Transactions</h2>
+      @* No frame: the app's framed lists are links, and these rows aren't. ps-0 and pe-0 line the text up with the
+         headings; text-nowrap keeps dates and amounts on one line. *@
+      <table class="table text-nowrap mb-0" aria-labelledby="transactions-heading">
+        <thead>
+          <tr class="small">
+            <th scope="col" class="ps-0 fw-normal text-body-secondary">Date</th>
+            <th scope="col" class="fw-normal text-body-secondary">Type</th>
+            <th scope="col" class="num pe-0 fw-normal text-body-secondary">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (var transaction in Model.Transactions)
+          {
+            <tr>
+              <td class="ps-0">@transaction.Date</td>
+              <td>@transaction.Type</td>
+              <td class="num pe-0">@transaction.Amount</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
   </div>
 </div>

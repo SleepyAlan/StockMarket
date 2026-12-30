@@ -54,7 +54,8 @@ public sealed class PortfolioQueries : IPortfolioQueries
         var transactions = await _dbContext.PortfolioTransactions
             .AsNoTracking()
             .Where(x => x.PortfolioId == portfolioId)
-            .OrderBy(x => x.Date)
+            .OrderByDescending(x => x.Date)
+            .ThenByDescending(x => x.Sequence)
             .Select(x => new PortfolioTransactionSummary(x.Date, x.Type, x.Amount))
             .ToListAsync(cancellationToken);
 

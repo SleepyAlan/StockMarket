@@ -86,6 +86,7 @@
 
 /* Tables: Bootstrap's own classes (.table-striped, .table-hover, .table-active = selected row) */
 .table {
+    --bs-table-color: var(--bs-body-color); /* Bootstrap's default is pure black, or white in dark mode */
     --bs-table-striped-bg: var(--bs-secondary-bg);
     --bs-table-hover-bg: color-mix(in srgb, var(--bs-primary) 10%, transparent);
     --bs-table-active-bg: color-mix(in srgb, var(--bs-primary) 18%, var(--bs-body-bg));
