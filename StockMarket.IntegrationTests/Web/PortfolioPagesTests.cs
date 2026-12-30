@@ -193,7 +193,7 @@ public sealed class PortfolioPagesTests
     #region Create
 
     [Fact]
-    public async Task Create_WithValidName_RedirectsToTheListWithAnAlertAndTheNewRow()
+    public async Task Create_WithValidName_RedirectsToTheNewPortfolioWithAnAlert()
     {
         // Arrange
         var browser = await _factory.SignedInBrowserAsync();
@@ -201,12 +201,12 @@ public sealed class PortfolioPagesTests
         // Act
         var response = await CreatePortfolioAsync(browser, "Retirement");
 
-        // Assert
+        // Assert: straight to the new portfolio, where the first deposit can be recorded
         response.StatusCode.Should().Be(HttpStatusCode.Redirect);
-        response.Headers.Location!.OriginalString.Should().Be(PortfoliosUrl);
-        var page = await ReadPortfoliosPageAsync(browser);
+        var page = await ReadOkPageAsync(browser, response.Headers.Location!.OriginalString);
         page.Should().Contain("Portfolio “Retirement” created.");
-        ListedNames(page).Should().Equal("Retirement");
+        HeadingText(page).Should().Be("Retirement");
+        ListedNames(await ReadPortfoliosPageAsync(browser)).Should().Equal("Retirement");
     }
 
     [Fact]
@@ -216,12 +216,12 @@ public sealed class PortfolioPagesTests
         var browser = await _factory.SignedInBrowserAsync();
 
         // Act
-        await CreatePortfolioAndExpectRedirectAsync(browser, "   Retirement   ");
+        var id = await CreatePortfolioAndGetIdAsync(browser, "   Retirement   ");
 
-        // Assert: the alert and the row both show the name without the spaces
-        var page = await ReadPortfoliosPageAsync(browser);
+        // Assert: the alert and the heading both show the name without the spaces
+        var page = await ReadOkPageAsync(browser, PortfolioUrl(id));
         page.Should().Contain("Portfolio “Retirement” created.");
-        page.Should().Contain(">Retirement</span>");
+        page.Should().Contain(">Retirement</h1>");
     }
 
     [Theory]
@@ -409,7 +409,7 @@ public sealed class PortfolioPagesTests
     }
 
     [Fact]
-    public async Task Details_ForANewPortfolio_ShowsTheEmptyState()
+    public async Task Details_LinksToItsDepositForm()
     {
         // Arrange
         var browser = await _factory.SignedInBrowserAsync();
@@ -419,7 +419,7 @@ public sealed class PortfolioPagesTests
         var page = await ReadOkPageAsync(browser, PortfolioUrl(id));
 
         // Assert
-        page.Should().Contain("This portfolio has no transactions yet.");
+        LinksNamed(page, "Record a deposit").Should().Equal(DepositUrl(id));
     }
 
     [Fact]
@@ -515,14 +515,6 @@ public sealed class PortfolioPagesTests
 
     /// <summary>The names in the list, in page order.</summary>
     private static List<string> ListedNames(string page) => PortfolioRows(page).Select(row => row.Name).ToList();
-
-    /// <summary>The page's h1 as text: on a portfolio's page, its name.</summary>
-    private static string HeadingText(string page) =>
-        TextOf(Regex.Match(page, "<h1[^>]*>(.*?)</h1>", RegexOptions.Singleline).Groups[1].Value);
-
-    /// <summary>The paragraph right after the h1, as text: the created date and the currency code.</summary>
-    private static string LineUnderHeading(string page) =>
-        TextOf(Regex.Match(page, "</h1>\\s*<p[^>]*>(.*?)</p>", RegexOptions.Singleline).Groups[1].Value);
 
     #endregion
 }

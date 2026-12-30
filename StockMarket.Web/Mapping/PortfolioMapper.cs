@@ -1,4 +1,5 @@
 ﻿using StockMarket.Application.Common.Models.Portfolios;
+using StockMarket.Domain.Entities;
 using StockMarket.Web.Models.Portfolios;
 using StockMarket.Web.Presentation;
 
@@ -42,9 +43,40 @@ public static class PortfolioMapper
 
         return new PortfolioDetailsViewModel
         {
+            Id = details.Id,
             Name = details.Name,
             CreatedOn = MarketFormat.EasternDate(details.CreatedAtUtc),
             Currency = details.Currency.Value
+        };
+    }
+
+    /// <summary>
+    /// The deposit page's model: the portfolio's id, name and currency code, the dates the picker allows (from
+    /// <see cref="PortfolioTransaction.EarliestDate"/> to <paramref name="today"/>), and the form's input, passed
+    /// through as is.
+    /// </summary>
+    /// <remarks>
+    /// <paramref name="today"/> is today in New York, worked out by the caller, so the mapper never reads a clock.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="details"/> or <paramref name="deposit"/> is null.
+    /// </exception>
+    public static RecordDepositViewModel ToDepositViewModel(
+        PortfolioDetails details,
+        RecordDepositInput deposit,
+        DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(details);
+        ArgumentNullException.ThrowIfNull(deposit);
+
+        return new RecordDepositViewModel
+        {
+            PortfolioId = details.Id,
+            PortfolioName = details.Name,
+            Currency = details.Currency.Value,
+            EarliestDate = PortfolioTransaction.EarliestDate,
+            LatestDate = today,
+            Deposit = deposit
         };
     }
 }

@@ -1,0 +1,64 @@
+﻿@model RecordDepositViewModel
+@{
+  ViewData["Title"] = "Record a deposit";
+
+  // NameFor gives the name the field posts under, such as "Deposit.Amount", which is also its ModelState key
+  bool HasError(string key) => ViewData.ModelState[key]?.Errors.Count > 0;
+  var amountError = HasError(Html.NameFor(m => m.Deposit.Amount));
+  var dateError = HasError(Html.NameFor(m => m.Deposit.Date));
+
+  // On arrival the amount is the field to type in; after a failed post, the first field with an error
+  var focusDate = dateError && !amountError;
+}
+@* A centred card, like the account forms. It has a page of its own so a failed post re-renders only the form. *@
+<section class="row justify-content-center py-lg-4" aria-labelledby="deposit-heading">
+  <div class="col-sm-10 col-md-7 col-lg-5 col-xl-4">
+    <a class="icon-link small text-break mb-2" asp-action="Details" asp-route-id="@Model.PortfolioId">
+      <partial name="_BackIcon" />
+      @Model.PortfolioName
+    </a>
+
+    <div class="card">
+      <div class="card-body p-4">
+        <h1 id="deposit-heading" class="h3 fw-semibold mb-1">Record a deposit</h1>
+        @* Named here as well as in the back link: with several portfolios, it's the easiest thing to get wrong *@
+        <p class="text-body-secondary text-break mb-4">To @Model.PortfolioName</p>
+
+        @* novalidate: the server's messages are the only ones, as on the account forms.
+           data-submit-once: site.js disables the button on the first submit, so a double-click records one deposit *@
+        <form method="post" asp-action="Deposit" asp-route-id="@Model.PortfolioId" novalidate data-submit-once>
+          <div class="mb-3">
+            <label asp-for="Deposit.Amount" class="form-label">Amount</label>
+            @* A text box, not type="number": in a focused number box the mouse wheel changes the amount, and
+               anything it can't read is posted as blank. inputmode gives phones the numeric keypad. *@
+            <div class="input-group">
+              <span class="input-group-text" id="deposit-currency">@Model.Currency</span>
+              <input asp-for="Deposit.Amount" type="text" inputmode="decimal" class="form-control" autocomplete="off"
+                     autofocus="@(!focusDate)" aria-invalid="@(amountError ? "true" : null)"
+                     aria-describedby="deposit-currency Deposit_Amount-error" />
+            </div>
+            <span asp-validation-for="Deposit.Amount" id="Deposit_Amount-error"></span>
+          </div>
+
+          <div class="mb-4">
+            <label asp-for="Deposit.Date" class="form-label">Date</label>
+            @* min and max only guide the date picker ("O" is yyyy-MM-dd); the domain decides *@
+            <input asp-for="Deposit.Date" type="date" class="form-control"
+                   min="@Model.EarliestDate.ToString("O")" max="@Model.LatestDate.ToString("O")"
+                   autofocus="@focusDate" aria-invalid="@(dateError ? "true" : null)"
+                   aria-describedby="@(dateError ? "Deposit_Date-error" : "Deposit_Date-hint")" />
+            <span asp-validation-for="Deposit.Date" id="Deposit_Date-error"></span>
+            @if (!dateError)
+            {
+              <div class="form-text" id="Deposit_Date-hint">
+                Today in New York is @MarketFormat.Date(Model.LatestDate).
+              </div>
+            }
+          </div>
+
+          <button type="submit" class="btn btn-primary w-100">Record deposit</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</section>

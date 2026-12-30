@@ -1,13 +1,18 @@
 ﻿using FluentAssertions;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using StockMarket.Domain.Entities;
+using StockMarket.Infrastructure.Persistence;
 using System.Net;
 using System.Text.RegularExpressions;
 
 namespace StockMarket.IntegrationTests.Helpers;
 
 /// <summary>
-/// Steps and page readers for the portfolio tests: the create form, the rows of the portfolios list, and a
-/// portfolio's own page. The general ones (a signed-in browser, reading a page, a redirect's path, the text of some
-/// HTML) are in <see cref="WatchlistPages"/>.
+/// Steps and page readers for the portfolio tests: the create form, the rows of the portfolios list, a portfolio's own
+/// page and its deposit form. The general ones (a signed-in browser, reading a page, a redirect's path, the text of
+/// some HTML) are in <see cref="WatchlistPages"/>.
 /// </summary>
 /// <remarks>Test classes import it with <c>using static</c>, as they do <see cref="WatchlistPages"/>.</remarks>
 public static class PortfolioPages
@@ -17,6 +22,9 @@ public static class PortfolioPages
 
     /// <summary>A portfolio's own page.</summary>
     public static string PortfolioUrl(Guid id) => $"{PortfoliosUrl}/{id}";
+
+    /// <summary>A portfolio's deposit form, which posts back to its own URL.</summary>
+    public static string DepositUrl(Guid id) => $"{PortfolioUrl(id)}/deposit";
 
     /// <summary>
     /// One row of the portfolios list: its link to the portfolio's page, the name, and the date after "Created", such
@@ -39,14 +47,49 @@ public static class PortfolioPages
     }
 
     /// <summary>
-    /// Creates a portfolio through the form and returns its id, read from the link on its row, as a visitor finds it.
+    /// Creates a portfolio through the form and returns its id, read from the redirect to its page. The "created" alert
+    /// is still waiting, so it shows on the next page the browser reads.
     /// </summary>
     public static async Task<Guid> CreatePortfolioAndGetIdAsync(HttpClient browser, string name)
     {
-        await CreatePortfolioAndExpectRedirectAsync(browser, name);
-        var row = PortfolioRows(await ReadPortfoliosPageAsync(browser))
-            .Single(candidate => candidate.Name == name.Trim());
-        return Guid.Parse(row.Href[$"{PortfoliosUrl}/".Length..]);
+        var response = await CreatePortfolioAsync(browser, name);
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect, $"creating \"{name}\" should succeed");
+        return Guid.Parse(WatchlistPages.PathAndQuery(response)[$"{PortfoliosUrl}/".Length..]);
+    }
+
+    /// <summary>A browser signed in as a new account, with one empty portfolio made through its form.</summary>
+    public static async Task<(HttpClient Browser, Guid Id)> SignedInWithPortfolioAsync(
+        this WebApplicationFactory<Program> factory, string name = "Retirement")
+    {
+        var browser = await factory.SignedInBrowserAsync();
+        return (browser, await CreatePortfolioAndGetIdAsync(browser, name));
+    }
+
+    /// <summary>The deposit form's two fields, as typed. A date box posts yyyy-MM-dd.</summary>
+    public static Dictionary<string, string?> DepositFields(string amount, string date) => new()
+    {
+        ["Deposit.Amount"] = amount,
+        ["Deposit.Date"] = date
+    };
+
+    /// <summary>Submits a portfolio's deposit form.</summary>
+    public static Task<HttpResponseMessage> RecordDepositAsync(
+        HttpClient browser, Guid portfolioId, string amount, string date) =>
+        browser.SubmitAsync(DepositUrl(portfolioId), DepositUrl(portfolioId), DepositFields(amount, date));
+
+    /// <summary>
+    /// A portfolio's transactions in the order they were recorded, from the app's database: no page lists them yet.
+    /// </summary>
+    public static async Task<List<PortfolioTransaction>> StoredTransactionsAsync(
+        this WebApplicationFactory<Program> factory, Guid portfolioId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        return await db.PortfolioTransactions
+            .AsNoTracking()
+            .Where(transaction => transaction.PortfolioId == portfolioId)
+            .OrderBy(transaction => transaction.Sequence)
+            .ToListAsync();
     }
 
     /// <summary>The portfolios page, checked for a 200 and HTML-decoded.</summary>
@@ -66,4 +109,16 @@ public static class PortfolioPages
                 return new PortfolioRow(row.Href, text.Groups[1].Value, text.Groups[2].Value);
             })
             .ToList();
+
+    /// <summary>The page's h1 as text: on a portfolio's page, its name.</summary>
+    public static string HeadingText(string page) =>
+        WatchlistPages.TextOf(Regex.Match(page, "<h1[^>]*>(.*?)</h1>", RegexOptions.Singleline).Groups[1].Value);
+
+    /// <summary>
+    /// The paragraph right after the h1, as text: the created date and currency on a portfolio's page, "To" and the
+    /// portfolio's name on its deposit form.
+    /// </summary>
+    public static string LineUnderHeading(string page) =>
+        WatchlistPages.TextOf(
+            Regex.Match(page, "</h1>\\s*<p[^>]*>(.*?)</p>", RegexOptions.Singleline).Groups[1].Value);
 }

@@ -10,6 +10,7 @@ using StockMarket.Application.Common.Models.Portfolios;
 using StockMarket.Application.Features.Portfolios.CreatePortfolio;
 using StockMarket.Application.Features.Portfolios.GetPortfolioDetails;
 using StockMarket.Application.Features.Portfolios.GetPortfolios;
+using StockMarket.Application.Features.Portfolios.RecordDeposit;
 using StockMarket.Domain.Entities;
 using StockMarket.Domain.ValueObjects;
 using StockMarket.Web.Controllers;
@@ -24,9 +25,12 @@ public sealed class PortfoliosControllerTests
 {
     private const string NameTaken = "You already have a portfolio with this name.";
     private const string RetirementCreated = "Portfolio “Retirement” created."; // U+201C and U+201D, as for watchlists
+    private const string AmountKey = "Deposit.Amount"; // what the form's fields post as, and their ModelState keys
+    private const string DateKey = "Deposit.Date";
 
-    // 18:30 UTC on Dec 10 is 1:30 PM in New York, so the list says "Dec 10, 2026"
+    // 18:30 UTC on Dec 10 is 1:30 PM in New York, so the list says "Dec 10, 2026" and "today" is Dec 10
     private static readonly DateTimeOffset Now = new(2026, 12, 10, 18, 30, 0, TimeSpan.Zero);
+    private static readonly DateOnly Today = new(2026, 12, 10);
 
     private readonly Guid _userId = Guid.NewGuid();
     private readonly Mock<IPortfolioQueries> _queriesMock = new();
@@ -42,17 +46,7 @@ public sealed class PortfoliosControllerTests
             .Setup(x => x.GetByUserIdAsync(_userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(Array.Empty<PortfolioSummary>());
 
-        // The real handlers over mocked ports, so the controller is tested with what it actually calls.
-        var getPortfolios = new GetPortfoliosHandler(_queriesMock.Object, _currentUserMock.Object);
-        var createPortfolio = new CreatePortfolioHandler(
-            _repositoryMock.Object, _unitOfWorkMock.Object, _currentUserMock.Object, new FixedTimeProvider(Now));
-        var getPortfolioDetails = new GetPortfolioDetailsHandler(_queriesMock.Object, _currentUserMock.Object);
-
-        _sut = new PortfoliosController(getPortfolios, createPortfolio, getPortfolioDetails)
-        {
-            // Alerts go into TempData; the provider only matters when a real request saves them.
-            TempData = new TempDataDictionary(new DefaultHttpContext(), Mock.Of<ITempDataProvider>())
-        };
+        _sut = CreateController(Now);
     }
 
     #region Attributes
@@ -95,6 +89,21 @@ public sealed class PortfoliosControllerTests
         // so this is the test that notices the constraint is gone
         typeof(PortfoliosController).GetMethod(nameof(PortfoliosController.Details))!
             .Should().BeDecoratedWith<HttpGetAttribute>(attribute => attribute.Template == "{id:guid}");
+    }
+
+    [Fact]
+    public void Deposit_IsAGetAndAPostOfTheSameUrl()
+    {
+        // Assert: one URL for both, so logging in after the session expired comes back to the form, not to a 405
+        const string template = "{id:guid}/deposit";
+        typeof(PortfoliosController)
+            .GetMethod(nameof(PortfoliosController.Deposit), [typeof(Guid), typeof(CancellationToken)])!
+            .Should().BeDecoratedWith<HttpGetAttribute>(attribute => attribute.Template == template);
+        typeof(PortfoliosController)
+            .GetMethod(
+                nameof(PortfoliosController.Deposit),
+                [typeof(Guid), typeof(RecordDepositInput), typeof(CancellationToken)])!
+            .Should().BeDecoratedWith<HttpPostAttribute>(attribute => attribute.Template == template);
     }
 
     #endregion
@@ -196,15 +205,20 @@ public sealed class PortfoliosControllerTests
     }
 
     [Fact]
-    public async Task Create_WithNewName_RedirectsToTheListWithASuccessAlert()
+    public async Task Create_WithNewName_RedirectsToTheNewPortfolioWithASuccessAlert()
     {
+        // Arrange: keep the portfolio the handler adds, to compare its id
+        Portfolio? added = null;
+        _repositoryMock
+            .Setup(x => x.AddAsync(It.IsAny<Portfolio>(), It.IsAny<CancellationToken>()))
+            .Callback<Portfolio, CancellationToken>((portfolio, _) => added = portfolio)
+            .Returns(Task.CompletedTask);
+
         // Act
         var result = await _sut.Create(new CreatePortfolioInput { Name = "Retirement" }, CancellationToken.None);
 
-        // Assert: post/redirect/get, so refreshing the list can't post again
-        var redirect = result.Should().BeOfType<RedirectToActionResult>().Subject;
-        redirect.ActionName.Should().Be(nameof(PortfoliosController.Index));
-        (redirect.ControllerName ?? "Portfolios").Should().Be("Portfolios"); // null means this controller
+        // Assert: post/redirect/get, so refreshing the page can't post again
+        ShouldRedirectToDetails(result, added!.PortfolioId);
         _sut.TempData.TakeAlerts().Should().Equal(new AlertMessage(AlertLevel.Success, RetirementCreated));
     }
 
@@ -290,7 +304,246 @@ public sealed class PortfoliosControllerTests
 
     #endregion
 
+    #region Deposit form
+
+    [Fact]
+    public async Task DepositForm_ForTheUsersPortfolio_StartsWithABlankAmountAndToday()
+    {
+        // Arrange
+        var portfolio = ArrangePortfolio();
+
+        // Act
+        var result = await _sut.Deposit(portfolio.PortfolioId, CancellationToken.None);
+
+        // Assert
+        var model = UnwrapDepositView(result);
+        model.PortfolioId.Should().Be(portfolio.PortfolioId);
+        model.PortfolioName.Should().Be("Retirement");
+        model.Deposit.Amount.Should().BeNull();
+        model.Deposit.Date.Should().Be(Today);
+        model.LatestDate.Should().Be(Today);
+    }
+
+    [Fact]
+    public async Task DepositForm_InTheEveningInNewYork_StartsWithNewYorksDate()
+    {
+        // Arrange: 03:30 UTC on Dec 11 is 10:30 PM on Dec 10 in New York
+        var portfolio = ArrangePortfolio();
+        var controller = CreateController(new DateTimeOffset(2026, 12, 11, 3, 30, 0, TimeSpan.Zero));
+
+        // Act
+        var result = await controller.Deposit(portfolio.PortfolioId, CancellationToken.None);
+
+        // Assert: the UTC date would be a date the domain refuses
+        var model = UnwrapDepositView(result);
+        model.Deposit.Date.Should().Be(new DateOnly(2026, 12, 10));
+        model.LatestDate.Should().Be(new DateOnly(2026, 12, 10));
+    }
+
+    [Fact]
+    public async Task DepositForm_WhenTheQueryFindsNothing_ReturnsNotFound()
+    {
+        // Arrange: an unknown id and someone else's portfolio both come back null, the mock's default
+
+        // Act
+        var result = await _sut.Deposit(Guid.NewGuid(), CancellationToken.None);
+
+        // Assert
+        result.Should().BeOfType<NotFoundResult>();
+    }
+
+    [Fact]
+    public async Task DepositForm_PassesCancellationTokenToTheQuery()
+    {
+        // Arrange
+        using var cts = new CancellationTokenSource();
+        var portfolio = ArrangePortfolio();
+
+        // Act
+        await _sut.Deposit(portfolio.PortfolioId, cts.Token);
+
+        // Assert
+        _queriesMock.Verify(x => x.GetDetailsAsync(_userId, portfolio.PortfolioId, cts.Token), Times.Once);
+    }
+
+    #endregion
+
+    #region Deposit
+
+    [Fact]
+    public async Task Deposit_WithAValidInput_RecordsItAndSaves()
+    {
+        // Arrange
+        var portfolio = ArrangePortfolio();
+        var input = new RecordDepositInput { Amount = 1500.50m, Date = new DateOnly(2026, 12, 1) };
+
+        // Act
+        await _sut.Deposit(portfolio.PortfolioId, input, CancellationToken.None);
+
+        // Assert
+        portfolio.Transactions.Select(deposit => (deposit.Amount, deposit.Date))
+            .Should().Equal((1500.50m, new DateOnly(2026, 12, 1)));
+        _unitOfWorkMock.Verify(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Deposit_WithAValidInput_RedirectsToThePortfolioWithASuccessAlert()
+    {
+        // Arrange
+        var portfolio = ArrangePortfolio();
+        var input = new RecordDepositInput { Amount = 1500m, Date = new DateOnly(2026, 12, 1) };
+
+        // Act
+        var result = await _sut.Deposit(portfolio.PortfolioId, input, CancellationToken.None);
+
+        // Assert: the alert repeats the amount and date as the app read them
+        ShouldRedirectToDetails(result, portfolio.PortfolioId);
+        _sut.TempData.TakeAlerts().Should().Equal(
+            new AlertMessage(AlertLevel.Success, "Deposit of $1,500.00 recorded for Dec 1, 2026."));
+    }
+
+    [Fact]
+    public async Task Deposit_WhenInputIsInvalid_ShowsTheFormAsPostedWithoutRecording()
+    {
+        // Arrange: model binding has already recorded the field's error
+        var portfolio = ArrangePortfolio();
+        var input = new RecordDepositInput { Amount = null, Date = new DateOnly(2026, 12, 1) };
+        _sut.ModelState.AddModelError(AmountKey, "Enter an amount.");
+
+        // Act
+        var result = await _sut.Deposit(portfolio.PortfolioId, input, CancellationToken.None);
+
+        // Assert
+        var model = UnwrapDepositView(result);
+        model.PortfolioName.Should().Be("Retirement");
+        model.Deposit.Should().BeSameAs(input);
+        model.LatestDate.Should().Be(Today);
+        VerifyNoPortfolioLoaded();
+        VerifyNothingSaved();
+    }
+
+    [Fact]
+    public async Task Deposit_WhenInputIsInvalidAndTheQueryFindsNothing_ReturnsNotFound()
+    {
+        // Arrange: a bad amount posted to someone else's portfolio mustn't get a form with its name
+        _sut.ModelState.AddModelError(AmountKey, "Enter an amount.");
+
+        // Act
+        var result = await _sut.Deposit(Guid.NewGuid(), new RecordDepositInput(), CancellationToken.None);
+
+        // Assert
+        result.Should().BeOfType<NotFoundResult>();
+    }
+
+    [Fact]
+    public async Task Deposit_ToAnotherUsersPortfolio_ReturnsNotFoundWithoutRecording()
+    {
+        // Arrange: the repository finds it, since it doesn't check the owner; the handler does
+        var theirs = ArrangePortfolio(ownerId: Guid.NewGuid());
+        var input = new RecordDepositInput { Amount = 1500m, Date = Today };
+
+        // Act
+        var result = await _sut.Deposit(theirs.PortfolioId, input, CancellationToken.None);
+
+        // Assert
+        result.Should().BeOfType<NotFoundResult>();
+        theirs.Transactions.Should().BeEmpty();
+        VerifyNothingSaved();
+        _sut.TempData.TakeAlerts().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Deposit_WithADateTheDomainRefuses_ShowsTheAllowedDatesOnTheDateField()
+    {
+        // Arrange: tomorrow in New York
+        var portfolio = ArrangePortfolio();
+        var input = new RecordDepositInput { Amount = 1500m, Date = Today.AddDays(1) };
+
+        // Act
+        var result = await _sut.Deposit(portfolio.PortfolioId, input, CancellationToken.None);
+
+        // Assert: under any other key the message wouldn't appear beside the date
+        UnwrapDepositView(result).Deposit.Should().BeSameAs(input);
+        _sut.ModelState[DateKey]!.Errors.Select(error => error.ErrorMessage)
+            .Should().Equal("Enter a date from Jan 1, 1900 to Dec 10, 2026 (today in New York).");
+        VerifyNothingSaved();
+        _sut.TempData.TakeAlerts().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Deposit_PassesCancellationTokenToTheHandler()
+    {
+        // Arrange
+        using var cts = new CancellationTokenSource();
+        var portfolio = ArrangePortfolio();
+        var input = new RecordDepositInput { Amount = 1500m, Date = Today };
+
+        // Act
+        await _sut.Deposit(portfolio.PortfolioId, input, cts.Token);
+
+        // Assert
+        _repositoryMock.Verify(x => x.GetPortfolioByIdAsync(portfolio.PortfolioId, cts.Token), Times.Once);
+        _unitOfWorkMock.Verify(x => x.SaveChangesAsync(cts.Token), Times.Once);
+    }
+
+    [Fact]
+    public async Task Deposit_WhenSavingFails_LetsTheExceptionPropagate()
+    {
+        // Arrange: only a missing portfolio and a refused date have answers of their own
+        var portfolio = ArrangePortfolio();
+        _unitOfWorkMock
+            .Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Save failed."));
+        var input = new RecordDepositInput { Amount = 1500m, Date = Today };
+
+        // Act
+        var act = () => _sut.Deposit(portfolio.PortfolioId, input, CancellationToken.None);
+
+        // Assert
+        await act.Should().ThrowExactlyAsync<InvalidOperationException>();
+        _sut.TempData.TakeAlerts().Should().BeEmpty();
+    }
+
+    #endregion
+
     #region Helpers
+
+    /// <summary>
+    /// The controller with the real handlers over mocked ports, so it's tested with what it actually calls, and a clock
+    /// stopped at <paramref name="now"/>.
+    /// </summary>
+    private PortfoliosController CreateController(DateTimeOffset now)
+    {
+        var timeProvider = new FixedTimeProvider(now);
+        return new PortfoliosController(
+            new GetPortfoliosHandler(_queriesMock.Object, _currentUserMock.Object),
+            new CreatePortfolioHandler(
+                _repositoryMock.Object, _unitOfWorkMock.Object, _currentUserMock.Object, timeProvider),
+            new GetPortfolioDetailsHandler(_queriesMock.Object, _currentUserMock.Object),
+            new RecordDepositHandler(
+                _repositoryMock.Object, _unitOfWorkMock.Object, _currentUserMock.Object, timeProvider),
+            timeProvider)
+        {
+            // Alerts go into TempData; the provider only matters when a real request saves them.
+            TempData = new TempDataDictionary(new DefaultHttpContext(), Mock.Of<ITempDataProvider>())
+        };
+    }
+
+    /// <summary>
+    /// A USD portfolio named "Retirement" that the repository finds by its id. The query that fills the form finds it
+    /// for its owner only, as the real one does; the signed-in user owns it unless a test says otherwise.
+    /// </summary>
+    private Portfolio ArrangePortfolio(Guid? ownerId = null)
+    {
+        var portfolio = new Portfolio(ownerId ?? _userId, "Retirement", new CurrencyCode("USD"), Now);
+        _repositoryMock
+            .Setup(x => x.GetPortfolioByIdAsync(portfolio.PortfolioId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(portfolio);
+        _queriesMock
+            .Setup(x => x.GetDetailsAsync(portfolio.UserId, portfolio.PortfolioId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PortfolioDetails(portfolio.PortfolioId, portfolio.Name, portfolio.Currency, Now));
+        return portfolio;
+    }
 
     private void ArrangePortfolios(params PortfolioSummary[] portfolios) =>
         _queriesMock
@@ -316,6 +569,27 @@ public sealed class PortfoliosControllerTests
         view.StatusCode.Should().BeNull(); // 200
         return view.Model.Should().BeOfType<PortfolioIndexViewModel>().Subject;
     }
+
+    /// <summary>The Deposit view with a 200 and its model.</summary>
+    private static RecordDepositViewModel UnwrapDepositView(IActionResult result)
+    {
+        var view = result.Should().BeOfType<ViewResult>().Subject;
+        (view.ViewName ?? "Deposit").Should().Be("Deposit"); // null means the action's own name
+        view.StatusCode.Should().BeNull(); // 200
+        return view.Model.Should().BeOfType<RecordDepositViewModel>().Subject;
+    }
+
+    private static void ShouldRedirectToDetails(IActionResult result, Guid portfolioId)
+    {
+        var redirect = result.Should().BeOfType<RedirectToActionResult>().Subject;
+        redirect.ActionName.Should().Be(nameof(PortfoliosController.Details));
+        (redirect.ControllerName ?? "Portfolios").Should().Be("Portfolios"); // null means this controller
+        redirect.RouteValues.Should().Contain("id", portfolioId);
+    }
+
+    private void VerifyNoPortfolioLoaded() =>
+        _repositoryMock.Verify(
+            x => x.GetPortfolioByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
 
     private void VerifyNothingSaved()
     {

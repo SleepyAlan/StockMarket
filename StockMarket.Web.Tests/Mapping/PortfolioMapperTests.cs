@@ -1,5 +1,6 @@
 ﻿using FluentAssertions;
 using StockMarket.Application.Common.Models.Portfolios;
+using StockMarket.Domain.Entities;
 using StockMarket.Domain.ValueObjects;
 using StockMarket.Web.Mapping;
 using StockMarket.Web.Models.Portfolios;
@@ -10,6 +11,8 @@ public sealed class PortfolioMapperTests
 {
     // 18:30 UTC on Dec 10 is 1:30 PM in New York, the same calendar day
     private static readonly DateTimeOffset Created = new(2026, 12, 10, 18, 30, 0, TimeSpan.Zero);
+
+    private static readonly DateOnly Today = new(2026, 12, 15);
 
     [Fact]
     public void ToIndexViewModel_MapsEachPortfolioInTheOrderGiven()
@@ -113,6 +116,19 @@ public sealed class PortfolioMapperTests
     }
 
     [Fact]
+    public void ToDetailsViewModel_CarriesTheIdForTheDepositLink()
+    {
+        // Arrange
+        var details = new PortfolioDetails(Guid.NewGuid(), "Retirement", new CurrencyCode("USD"), Created);
+
+        // Act
+        var model = PortfolioMapper.ToDetailsViewModel(details);
+
+        // Assert
+        model.Id.Should().Be(details.Id);
+    }
+
+    [Fact]
     public void ToDetailsViewModel_ShowsTheNewYorkDateForCreatedOn()
     {
         // Arrange: 03:30 UTC on Dec 6 is 10:30 PM on Dec 5 in New York
@@ -134,6 +150,72 @@ public sealed class PortfolioMapperTests
 
         // Assert
         act.Should().Throw<ArgumentNullException>().WithParameterName("details");
+    }
+
+    [Fact]
+    public void ToDepositViewModel_MapsThePortfoliosIdNameAndCurrencyCode()
+    {
+        // Arrange: CAD, not USD, so a hard-coded currency can't pass
+        var details = new PortfolioDetails(Guid.NewGuid(), "Retirement", new CurrencyCode("CAD"), Created);
+
+        // Act
+        var model = PortfolioMapper.ToDepositViewModel(details, new RecordDepositInput(), Today);
+
+        // Assert
+        model.PortfolioId.Should().Be(details.Id);
+        model.PortfolioName.Should().Be("Retirement");
+        model.Currency.Should().Be("CAD");
+    }
+
+    [Fact]
+    public void ToDepositViewModel_AllowsDatesFromTheDomainsEarliestToToday()
+    {
+        // Arrange
+        var details = new PortfolioDetails(Guid.NewGuid(), "Retirement", new CurrencyCode("USD"), Created);
+
+        // Act
+        var model = PortfolioMapper.ToDepositViewModel(details, new RecordDepositInput(), Today);
+
+        // Assert
+        model.EarliestDate.Should().Be(PortfolioTransaction.EarliestDate);
+        model.LatestDate.Should().Be(Today);
+    }
+
+    [Fact]
+    public void ToDepositViewModel_PassesTheFormInputThrough()
+    {
+        // Arrange: after a failed post this is the input as posted, so the form shows it again
+        var details = new PortfolioDetails(Guid.NewGuid(), "Retirement", new CurrencyCode("USD"), Created);
+        var deposit = new RecordDepositInput { Amount = 1500m, Date = Today.AddDays(-1) };
+
+        // Act
+        var model = PortfolioMapper.ToDepositViewModel(details, deposit, Today);
+
+        // Assert
+        model.Deposit.Should().BeSameAs(deposit);
+    }
+
+    [Fact]
+    public void ToDepositViewModel_WhenDetailsIsNull_ThrowsArgumentNullException()
+    {
+        // Act
+        var act = () => PortfolioMapper.ToDepositViewModel(null!, new RecordDepositInput(), Today);
+
+        // Assert
+        act.Should().Throw<ArgumentNullException>().WithParameterName("details");
+    }
+
+    [Fact]
+    public void ToDepositViewModel_WhenDepositIsNull_ThrowsArgumentNullException()
+    {
+        // Arrange
+        var details = new PortfolioDetails(Guid.NewGuid(), "Retirement", new CurrencyCode("USD"), Created);
+
+        // Act
+        var act = () => PortfolioMapper.ToDepositViewModel(details, null!, Today);
+
+        // Assert
+        act.Should().Throw<ArgumentNullException>().WithParameterName("deposit");
     }
 
     private static PortfolioSummary Summary(string name, DateTimeOffset createdAtUtc) =>
