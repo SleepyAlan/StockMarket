@@ -276,6 +276,20 @@ public sealed class PortfolioDepositPagesTests
     }
 
     [Fact]
+    public async Task Deposit_WithAValidAmountAndDate_ListsItOnThePortfoliosPage()
+    {
+        // Arrange
+        var (browser, id) = await _factory.SignedInWithPortfolioAsync();
+
+        // Act
+        var response = await RecordDepositAsync(browser, id, "1500.50", PastDate);
+
+        // Assert: on the page the redirect leads to
+        var page = await ReadOkPageAsync(browser, response.Headers.Location!.OriginalString);
+        TransactionRows(page).Should().Equal(new TransactionRow("Dec 1, 2026", "Deposit", "$1,500.50"));
+    }
+
+    [Fact]
     public async Task Deposit_WithAValidAmountAndDate_StoresIt()
     {
         // Arrange
@@ -325,14 +339,9 @@ public sealed class PortfolioDepositPagesTests
     [Fact]
     public async Task Deposit_OnAServerSetToGerman_RecordsTheSameAmount()
     {
-        // Arrange: a client made while this setting is on runs its requests in the test's own culture. In German
-        // "1500.50" is 150050, which is what MVC's own binder would record. No other test sees the change: an async
-        // method's culture never reaches its caller.
-        _factory.Server.PreserveExecutionContext = true;
-        var browser = _factory.CreateBrowser();
-        _factory.Server.PreserveExecutionContext = false;
-        (await browser.RegisterAsync(AccountSession.NewEmail())).StatusCode.Should().Be(HttpStatusCode.Redirect);
-        var id = await CreatePortfolioAndGetIdAsync(browser, "Retirement");
+        // Arrange: in German "1500.50" is 150050, which is what MVC's own binder would record. No other test sees the
+        // change: an async method's culture never reaches its caller.
+        var (browser, id) = await SignedInWithTheTestsCultureAsync();
         CultureInfo.CurrentCulture = new CultureInfo("de-DE");
 
         // Act
@@ -340,6 +349,22 @@ public sealed class PortfolioDepositPagesTests
 
         // Assert
         (await _factory.StoredTransactionsAsync(id)).Select(deposit => deposit.Amount).Should().Equal(1500.50m);
+    }
+
+    [Fact]
+    public async Task Deposit_OnAServerSetToGerman_ShowsTheSameAlertAndRow()
+    {
+        // Arrange: German would write the amount 1.500,50 and shorten December to "Dez"
+        var (browser, id) = await SignedInWithTheTestsCultureAsync();
+        CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+
+        // Act
+        await RecordDepositAsync(browser, id, "1500.50", PastDate);
+        var page = await ReadOkPageAsync(browser, PortfolioUrl(id));
+
+        // Assert
+        page.Should().Contain("Deposit of $1,500.50 recorded for Dec 1, 2026.");
+        TransactionRows(page).Should().Equal(new TransactionRow("Dec 1, 2026", "Deposit", "$1,500.50"));
     }
 
     [Fact]
@@ -424,12 +449,31 @@ public sealed class PortfolioDepositPagesTests
         var response = await RecordDepositAsync(browser, id, "1500", date);
         var after = TodayInNewYork();
 
-        // Assert: the message names today in New York, so the hint that says the same gives way to it
+        // Assert: the message names today in New York, so the hint that says the same gives way to it. The date box
+        // still ends today: ending at the refused date, it would offer days the domain refuses again.
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var page = await response.ReadPageAsync();
         HtmlForms.FieldError(page, DateField).Should().BeOneOf(AllowedDates(before), AllowedDates(after));
         page.Should().NotContain("Today in New York is");
+        AttributeOf(InputTag(page, DateBoxId), "max").Should().BeOneOf(before.ToString("O"), after.ToString("O"));
         (await _factory.StoredTransactionsAsync(id)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Deposit_WithARefusedDateOnAServerSetToGerman_ShowsTheSameMessage()
+    {
+        // Arrange: German would shorten January to "Jan." with a point
+        var (browser, id) = await SignedInWithTheTestsCultureAsync();
+        CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+        var before = TodayInNewYork();
+
+        // Act
+        var response = await RecordDepositAsync(browser, id, "1500", "9999-12-31");
+        var after = TodayInNewYork();
+
+        // Assert
+        HtmlForms.FieldError(await response.ReadPageAsync(), DateField)
+            .Should().BeOneOf(AllowedDates(before), AllowedDates(after));
     }
 
     [Theory]
@@ -453,6 +497,20 @@ public sealed class PortfolioDepositPagesTests
     #endregion
 
     #region Helpers
+
+    /// <summary>
+    /// A browser signed in as a new account, with one empty portfolio, whose requests run in the test's own culture: a
+    /// client made while PreserveExecutionContext is on keeps doing that. The test sets the culture itself afterwards,
+    /// because one set in here would be gone when this method returns.
+    /// </summary>
+    private async Task<(HttpClient Browser, Guid Id)> SignedInWithTheTestsCultureAsync()
+    {
+        _factory.Server.PreserveExecutionContext = true;
+        var browser = _factory.CreateBrowser();
+        _factory.Server.PreserveExecutionContext = false;
+        (await browser.RegisterAsync(AccountSession.NewEmail())).StatusCode.Should().Be(HttpStatusCode.Redirect);
+        return (browser, await CreatePortfolioAndGetIdAsync(browser, "Retirement"));
+    }
 
     /// <summary>The input tag with this id.</summary>
     private static string InputTag(string page, string id) =>

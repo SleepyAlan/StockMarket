@@ -263,7 +263,9 @@ public sealed class PortfoliosControllerTests
         var portfolioId = Guid.NewGuid();
         _queriesMock
             .Setup(x => x.GetDetailsAsync(_userId, portfolioId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PortfolioDetails(portfolioId, "Retirement", new CurrencyCode("USD"), Now));
+            .ReturnsAsync(new PortfolioDetails(
+                portfolioId, "Retirement", new CurrencyCode("USD"), Now,
+                [new PortfolioTransactionSummary(new DateOnly(2026, 12, 1), PortfolioTransactionType.Deposit, 1500m)]));
 
         // Act
         var result = await _sut.Details(portfolioId, CancellationToken.None);
@@ -274,6 +276,8 @@ public sealed class PortfoliosControllerTests
         view.StatusCode.Should().BeNull(); // 200
         var model = view.Model.Should().BeOfType<PortfolioDetailsViewModel>().Subject;
         model.Should().BeEquivalentTo(new { Name = "Retirement", CreatedOn = "Dec 10, 2026", Currency = "USD" });
+        model.Transactions.Select(row => (row.Date, row.Type, row.Amount))
+            .Should().Equal(("Dec 1, 2026", "Deposit", "$1,500.00"));
     }
 
     [Fact]
@@ -462,8 +466,11 @@ public sealed class PortfoliosControllerTests
         // Act
         var result = await _sut.Deposit(portfolio.PortfolioId, input, CancellationToken.None);
 
-        // Assert: under any other key the message wouldn't appear beside the date
-        UnwrapDepositView(result).Deposit.Should().BeSameAs(input);
+        // Assert: under any other key the message wouldn't appear beside the date. The dates on offer still end
+        // today, not at the refused date.
+        var model = UnwrapDepositView(result);
+        model.Deposit.Should().BeSameAs(input);
+        model.LatestDate.Should().Be(Today);
         _sut.ModelState[DateKey]!.Errors.Select(error => error.ErrorMessage)
             .Should().Equal("Enter a date from Jan 1, 1900 to Dec 10, 2026 (today in New York).");
         VerifyNothingSaved();
@@ -541,7 +548,8 @@ public sealed class PortfoliosControllerTests
             .ReturnsAsync(portfolio);
         _queriesMock
             .Setup(x => x.GetDetailsAsync(portfolio.UserId, portfolio.PortfolioId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PortfolioDetails(portfolio.PortfolioId, portfolio.Name, portfolio.Currency, Now));
+            .ReturnsAsync(new PortfolioDetails(
+                portfolio.PortfolioId, portfolio.Name, portfolio.Currency, Now, Transactions: []));
         return portfolio;
     }
 

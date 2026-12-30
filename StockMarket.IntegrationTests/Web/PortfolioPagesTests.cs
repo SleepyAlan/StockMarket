@@ -11,8 +11,9 @@ namespace StockMarket.IntegrationTests.Web;
 
 /// <summary>
 /// The portfolio pages through the whole pipeline: the sign-in redirect, the create form with its antiforgery token,
-/// validation, SQL Server's unique index and collation, each portfolio's own page, and one account never seeing or
-/// opening another's portfolios. Every test registers its own accounts, so no test depends on another.
+/// validation, SQL Server's unique index and collation, each portfolio's own page with its transactions, and one
+/// account never seeing or opening another's portfolios. Every test registers its own accounts, so no test depends on
+/// another.
 /// </summary>
 [Collection(DatabaseWebCollection.Name)]
 public sealed class PortfolioPagesTests
@@ -21,6 +22,7 @@ public sealed class PortfolioPagesTests
     private const string NameRequired = "Enter a name for the portfolio.";
     private const string NameTooLong = "Keep portfolio names to 100 characters or fewer.";
     private const string NameTaken = "You already have a portfolio with this name.";
+    private const string NoTransactions = "This portfolio has no transactions yet.";
 
     private readonly DatabaseWebFactory _factory;
 
@@ -406,6 +408,72 @@ public sealed class PortfolioPagesTests
         LineUnderHeading(page).Should().BeOneOf(
             $"Created {MarketFormat.EasternDate(before)} \u00B7 USD",
             $"Created {MarketFormat.EasternDate(after)} \u00B7 USD");
+    }
+
+    [Fact]
+    public async Task Details_ForANewPortfolio_ShowsTheEmptyState()
+    {
+        // Arrange
+        var (browser, id) = await _factory.SignedInWithPortfolioAsync();
+
+        // Act
+        var page = await ReadOkPageAsync(browser, PortfolioUrl(id));
+
+        // Assert: the sentence alone, not a heading over an empty table
+        page.Should().Contain(NoTransactions);
+        page.Should().NotContain("<table").And.NotContain(">Transactions</h2>");
+    }
+
+    [Fact]
+    public async Task Details_WithDeposits_ListsThemNewestFirst()
+    {
+        // Arrange: recorded in this order, two on the same day and then a backdated one
+        var (browser, id) = await _factory.SignedInWithPortfolioAsync();
+        await RecordDepositAsync(browser, id, "1500", "2026-12-15");
+        await RecordDepositAsync(browser, id, "12.50", "2026-12-15");
+        await RecordDepositAsync(browser, id, "10000", "2026-12-01");
+
+        // Act
+        var page = await ReadOkPageAsync(browser, PortfolioUrl(id));
+
+        // Assert: of the two on Dec 15, the one recorded last comes first
+        TransactionRows(page).Should().Equal(
+            new TransactionRow("Dec 15, 2026", "Deposit", "$12.50"),
+            new TransactionRow("Dec 15, 2026", "Deposit", "$1,500.00"),
+            new TransactionRow("Dec 1, 2026", "Deposit", "$10,000.00"));
+        page.Should().NotContain(NoTransactions);
+    }
+
+    [Fact]
+    public async Task Details_WithDeposits_NamesTheTableAndItsColumns()
+    {
+        // Arrange
+        var (browser, id) = await _factory.SignedInWithPortfolioAsync();
+        await RecordDepositAsync(browser, id, "1500", "2026-12-01");
+
+        // Act
+        var page = await ReadOkPageAsync(browser, PortfolioUrl(id));
+
+        // Assert: the heading is the table's name for screen readers too, through aria-labelledby
+        Regex.Match(page, "<h2[^>]*id=\"transactions-heading\"[^>]*>(.*?)</h2>").Groups[1].Value
+            .Should().Be("Transactions");
+        TransactionColumns(page).Should().Equal("Date", "Type", "Amount");
+    }
+
+    [Fact]
+    public async Task Details_ShowsOnlyThatPortfoliosTransactions()
+    {
+        // Arrange: two portfolios of the same account
+        var (browser, retirementId) = await _factory.SignedInWithPortfolioAsync("Retirement");
+        var brokerageId = await CreatePortfolioAndGetIdAsync(browser, "Brokerage");
+        await RecordDepositAsync(browser, retirementId, "100", "2026-12-01");
+        await RecordDepositAsync(browser, brokerageId, "200", "2026-12-01");
+
+        // Act
+        var page = await ReadOkPageAsync(browser, PortfolioUrl(retirementId));
+
+        // Assert
+        TransactionRows(page).Select(row => row.Amount).Should().Equal("$100.00");
     }
 
     [Fact]

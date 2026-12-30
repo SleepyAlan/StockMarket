@@ -1,10 +1,13 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using StockMarket.Application.Common.Models.Portfolios;
 using StockMarket.Domain.Entities;
 using StockMarket.Domain.ValueObjects;
 using StockMarket.Infrastructure.Identity;
 using StockMarket.Infrastructure.Persistence.Queries;
 using StockMarket.Infrastructure.Persistence.Repositories;
 using StockMarket.IntegrationTests.Fixtures;
+using System.Data.Common;
 
 namespace StockMarket.IntegrationTests.Persistence;
 
@@ -18,6 +21,9 @@ public sealed class PortfolioPersistenceTests :
 {
     private static readonly CurrencyCode Usd = new("USD");
     private static readonly DateTimeOffset CreatedAt = new(2026, 12, 10, 18, 30, 0, TimeSpan.Zero);
+    private static readonly DateOnly Dec1 = new(2026, 12, 1);
+    private static readonly DateOnly Dec5 = new(2026, 12, 5);
+    private static readonly DateOnly Dec8 = new(2026, 12, 8);
 
     private readonly SqlServerFixture _fixture;
 
@@ -297,12 +303,83 @@ public sealed class PortfolioPersistenceTests :
     }
 
     [Fact]
+    public async Task GetDetailsAsync_WithADeposit_ReturnsItsDateTypeAndAmount()
+    {
+        // Arrange
+        var portfolio = await SaveAPortfolioWithDepositsAsync((1500.50m, Dec1));
+
+        // Act
+        await using var db = _fixture.CreateDbContext();
+        var actual = await new PortfolioQueries(db).GetDetailsAsync(portfolio.UserId, portfolio.PortfolioId);
+
+        // Assert
+        Assert.NotNull(actual);
+        var transaction = Assert.Single(actual.Transactions);
+        Assert.Equal(new PortfolioTransactionSummary(Dec1, PortfolioTransactionType.Deposit, 1500.50m), transaction);
+    }
+
+    [Fact]
+    public async Task GetDetailsAsync_SortsTransactionsNewestFirstAndSameDayOnesByLastRecorded()
+    {
+        // Arrange: recorded in the order of their amounts, four on one day and the last one backdated. The date alone
+        // can't order the four, and the sequence alone would put the backdated one on top.
+        var portfolio = await SaveAPortfolioWithDepositsAsync(
+            (100m, Dec5), (200m, Dec5), (300m, Dec5), (400m, Dec5), (500m, Dec8), (600m, Dec1));
+
+        // Act
+        await using var db = _fixture.CreateDbContext();
+        var actual = await new PortfolioQueries(db).GetDetailsAsync(portfolio.UserId, portfolio.PortfolioId);
+
+        // Assert: the exact reverse of the order a replay applies them in
+        Assert.NotNull(actual);
+        Assert.Equal([500m, 400m, 300m, 200m, 100m, 600m], actual.Transactions.Select(x => x.Amount));
+    }
+
+    [Fact]
+    public async Task GetDetailsAsync_ReturnsOnlyThatPortfoliosTransactions()
+    {
+        // Arrange: both portfolios belong to the same user, so the owner can't tell their deposits apart
+        Guid userId = Guid.CreateVersion7();
+        var retirement = new Portfolio(userId, "Retirement", Usd, CreatedAt);
+        var brokerage = new Portfolio(userId, "Brokerage", Usd, CreatedAt);
+        retirement.RecordDeposit(new Money(100m, Usd), Dec1, CreatedAt);
+        brokerage.RecordDeposit(new Money(200m, Usd), Dec1, CreatedAt);
+        await SaveAsync(NewUser(userId), retirement, brokerage);
+
+        // Act
+        await using var db = _fixture.CreateDbContext();
+        var actual = await new PortfolioQueries(db).GetDetailsAsync(userId, retirement.PortfolioId);
+
+        // Assert
+        Assert.NotNull(actual);
+        Assert.Equal([100m], actual.Transactions.Select(x => x.Amount));
+    }
+
+    [Fact]
+    public async Task GetDetailsAsync_ForAPortfolioWithNoTransactions_ReturnsAnEmptyList()
+    {
+        // Arrange: an inner join from the portfolio to its transactions would find no rows here, and the page would
+        // answer 404 for a portfolio that exists
+        var portfolio = await SaveAPortfolioWithDepositsAsync();
+
+        // Act
+        await using var db = _fixture.CreateDbContext();
+        var actual = await new PortfolioQueries(db).GetDetailsAsync(portfolio.UserId, portfolio.PortfolioId);
+
+        // Assert
+        Assert.NotNull(actual);
+        Assert.Empty(actual.Transactions);
+    }
+
+    [Fact]
     public async Task GetDetailsAsync_ForAnotherUsersPortfolio_ReturnsNull()
     {
-        // Arrange: the id exists, but asking as anyone other than its owner must look like an id that doesn't
+        // Arrange: the id exists, but asking as anyone other than its owner must look like an id that doesn't. It has
+        // a deposit, so a query that forgot the owner would have something to return.
         Guid ownerId = Guid.CreateVersion7();
         Guid otherUserId = Guid.CreateVersion7();
         var ownersPortfolio = new Portfolio(ownerId, "Retirement", Usd, CreatedAt);
+        ownersPortfolio.RecordDeposit(new Money(1500m, Usd), Dec1, CreatedAt);
         await SaveAsync(NewUser(ownerId), NewUser(otherUserId), ownersPortfolio);
 
         // Act
@@ -346,6 +423,24 @@ public sealed class PortfolioPersistenceTests :
         await Assert.ThrowsAnyAsync<OperationCanceledException>(act);
     }
 
+    [Fact]
+    public async Task GetDetailsAsync_RunsEveryQueryWithTheCallersToken()
+    {
+        // Arrange: a canceled token stops at the first query, so the test above can't notice a later one that runs
+        // without it. Here nothing is canceled, and the recorder notes the token of each query instead.
+        var portfolio = await SaveAPortfolioWithDepositsAsync((100m, Dec1));
+        using var cts = new CancellationTokenSource();
+        var recorder = new QueryTokenRecorder();
+        await using var db = _fixture.CreateDbContext(recorder);
+
+        // Act
+        await new PortfolioQueries(db).GetDetailsAsync(portfolio.UserId, portfolio.PortfolioId, cts.Token);
+
+        // Assert
+        Assert.NotEmpty(recorder.Tokens);
+        Assert.All(recorder.Tokens, token => Assert.Equal(cts.Token, token));
+    }
+
     #endregion
 
     #region Helpers
@@ -358,12 +453,49 @@ public sealed class PortfolioPersistenceTests :
         await db.SaveChangesAsync();
     }
 
+    /// <summary>Saves a new user's portfolio with these deposits, recorded in the order given.</summary>
+    private async Task<Portfolio> SaveAPortfolioWithDepositsAsync(params (decimal Amount, DateOnly Date)[] deposits)
+    {
+        Guid userId = Guid.CreateVersion7();
+        var portfolio = new Portfolio(userId, "Retirement", Usd, CreatedAt);
+        foreach (var (amount, date) in deposits)
+        {
+            portfolio.RecordDeposit(new Money(amount, Usd), date, CreatedAt);
+        }
+
+        await SaveAsync(NewUser(userId), portfolio);
+        return portfolio;
+    }
+
     private static ApplicationUser NewUser(Guid id) => new()
     {
         Id = id,
         UserName = $"user-{id:N}",
         NormalizedUserName = $"USER-{id:N}".ToUpperInvariant()
     };
+
+    /// <summary>Notes the cancellation token each query runs with; a synchronous query has none.</summary>
+    private sealed class QueryTokenRecorder : DbCommandInterceptor
+    {
+        public List<CancellationToken> Tokens { get; } = [];
+
+        public override InterceptionResult<DbDataReader> ReaderExecuting(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result)
+        {
+            Tokens.Add(CancellationToken.None);
+            return result;
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            Tokens.Add(cancellationToken);
+            return ValueTask.FromResult(result);
+        }
+    }
 
     #endregion
 }

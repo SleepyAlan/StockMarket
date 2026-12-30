@@ -11,8 +11,8 @@ namespace StockMarket.IntegrationTests.Helpers;
 
 /// <summary>
 /// Steps and page readers for the portfolio tests: the create form, the rows of the portfolios list, a portfolio's own
-/// page and its deposit form. The general ones (a signed-in browser, reading a page, a redirect's path, the text of
-/// some HTML) are in <see cref="WatchlistPages"/>.
+/// page with its transactions, and its deposit form. The general ones (a signed-in browser, reading a page, a
+/// redirect's path, the text of some HTML) are in <see cref="WatchlistPages"/>.
 /// </summary>
 /// <remarks>Test classes import it with <c>using static</c>, as they do <see cref="WatchlistPages"/>.</remarks>
 public static class PortfolioPages
@@ -31,6 +31,11 @@ public static class PortfolioPages
     /// as "Dec 10, 2026".
     /// </summary>
     public sealed record PortfolioRow(string Href, string Name, string CreatedOn);
+
+    /// <summary>
+    /// One row of a portfolio's transactions table, as its cells read: "Dec 1, 2026", "Deposit" and "$1,500.00".
+    /// </summary>
+    public sealed record TransactionRow(string Date, string Type, string Amount);
 
     /// <summary>The create form's one field.</summary>
     public static Dictionary<string, string?> PortfolioFields(string name) => new() { ["Name"] = name };
@@ -78,7 +83,8 @@ public static class PortfolioPages
         browser.SubmitAsync(DepositUrl(portfolioId), DepositUrl(portfolioId), DepositFields(amount, date));
 
     /// <summary>
-    /// A portfolio's transactions in the order they were recorded, from the app's database: no page lists them yet.
+    /// A portfolio's transactions in the order they were recorded, from the app's database: what was stored, which a
+    /// page only shows formatted.
     /// </summary>
     public static async Task<List<PortfolioTransaction>> StoredTransactionsAsync(
         this WebApplicationFactory<Program> factory, Guid portfolioId)
@@ -110,6 +116,19 @@ public static class PortfolioPages
             })
             .ToList();
 
+    /// <summary>
+    /// The rows of the transactions table on a portfolio's page, in page order; none when the page has no table.
+    /// </summary>
+    public static List<TransactionRow> TransactionRows(string page) =>
+        Regex.Matches(TransactionsTable(page), "<tr\\b[^>]*>(.*?)</tr>", RegexOptions.Singleline)
+            .Select(row => CellTexts(row.Groups[1].Value, "td"))
+            .Where(cells => cells.Count > 0) // the header row has only th cells
+            .Select(cells => new TransactionRow(cells[0], cells[1], cells[2]))
+            .ToList();
+
+    /// <summary>The transactions table's column headers, left to right; none when the page has no table.</summary>
+    public static List<string> TransactionColumns(string page) => CellTexts(TransactionsTable(page), "th");
+
     /// <summary>The page's h1 as text: on a portfolio's page, its name.</summary>
     public static string HeadingText(string page) =>
         WatchlistPages.TextOf(Regex.Match(page, "<h1[^>]*>(.*?)</h1>", RegexOptions.Singleline).Groups[1].Value);
@@ -121,4 +140,17 @@ public static class PortfolioPages
     public static string LineUnderHeading(string page) =>
         WatchlistPages.TextOf(
             Regex.Match(page, "</h1>\\s*<p[^>]*>(.*?)</p>", RegexOptions.Singleline).Groups[1].Value);
+
+    /// <summary>The inside of the table that the "Transactions" heading labels, or empty.</summary>
+    private static string TransactionsTable(string page) =>
+        Regex.Match(
+            page,
+            "<table\\b[^>]*aria-labelledby=\"transactions-heading\"[^>]*>(.*?)</table>",
+            RegexOptions.Singleline).Groups[1].Value;
+
+    /// <summary>The text of each <paramref name="tag"/> cell, "th" or "td", in page order.</summary>
+    private static List<string> CellTexts(string html, string tag) =>
+        Regex.Matches(html, $"<{tag}\\b[^>]*>(.*?)</{tag}>", RegexOptions.Singleline)
+            .Select(cell => WatchlistPages.TextOf(cell.Groups[1].Value))
+            .ToList();
 }
