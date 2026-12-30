@@ -19,6 +19,7 @@ public sealed class PortfolioRepository : IPortfolioRepository
         await _dbContext.Portfolios.AddAsync(portfolio, cancellationToken);
     }
 
+    /// <inheritdoc/>
     public async Task<Portfolio?> GetPortfolioByIdAsync(Guid portfolioId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Portfolios

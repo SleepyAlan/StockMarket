@@ -2,7 +2,8 @@
 
 /// <summary>
 /// The market's own clock. US exchanges keep New York time, so "today" and "midnight" mean New York's, whatever the
-/// server's time zone. <see cref="MarketFormat"/> and the price-history range both use this, so they can't disagree.
+/// server's time zone. It's in the domain because a transaction can't be dated after today in New York; the pages'
+/// dates and the price-history range use it too, so none of them can disagree.
 /// </summary>
 public static class MarketTime
 {

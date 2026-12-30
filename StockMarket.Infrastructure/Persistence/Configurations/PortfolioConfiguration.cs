@@ -7,13 +7,14 @@ using StockMarket.Infrastructure.Identity;
 namespace StockMarket.Infrastructure.Persistence.Configurations;
 
 /// <summary>
-/// Maps <see cref="Portfolio"/> to the Portfolios table: the key, the name and currency columns, the owner
-/// relationship, and the unique (UserId, Name) index.
+/// Maps <see cref="Portfolio"/> to the Portfolios table: the key, the name and currency columns, the owner and
+/// transactions relationships, and the unique (UserId, Name) index.
 /// </summary>
 /// <remarks>
 /// The name column uses the database's default collation, which on SQL Server ignores case, so "Retirement" and
 /// "retirement" collide in the index just as they do in the create handler's duplicate check. Deleting an
-/// account deletes its portfolios.
+/// account deletes its portfolios, and deleting a portfolio deletes its transactions. EF Core reads and writes the
+/// private <c>_transactions</c> list; <see cref="Portfolio.Transactions"/> is only a read-only view of it.
 /// </remarks>
 public sealed class PortfolioConfiguration : IEntityTypeConfiguration<Portfolio>
 {

@@ -3,7 +3,9 @@
 namespace StockMarket.Domain.Entities;
 
 /// <summary>
-/// A user's named portfolio: its owner, its name, the currency its amounts are in, and when it was created.
+/// A user's named portfolio: its owner, its name, the currency its amounts are in, and when it was created. It's
+/// also the aggregate root for its transactions: they're recorded only through its methods, which number them and
+/// check their currency.
 /// </summary>
 public sealed class Portfolio
 {
@@ -14,6 +16,9 @@ public sealed class Portfolio
     public string Name { get; private set; } = string.Empty;
     public CurrencyCode Currency { get; private set; } = null!;
     public DateTimeOffset CreatedAtUtc { get; private set; }
+    /// <summary>
+    /// The ledger, as a read-only view of the private list EF Core fills. Sort by <c>Sequence</c> for its order.
+    /// </summary>
     public IReadOnlyCollection<PortfolioTransaction> Transactions => _transactions.AsReadOnly();
     private readonly List<PortfolioTransaction> _transactions = new();
 
@@ -48,6 +53,25 @@ public sealed class Portfolio
         CreatedAtUtc = createdAt.ToUniversalTime();
     }
 
+    /// <summary>
+    /// Records a deposit of <paramref name="amount"/> dated <paramref name="date"/>, numbered one past the highest
+    /// sequence so far (1 for the first). <paramref name="recordedAt"/> is when it's recorded, which also decides what
+    /// today in New York is.
+    /// </summary>
+    /// <remarks>
+    /// Numbering from the highest number, not the count, keeps numbers unique once transactions can be deleted. A
+    /// refused deposit adds nothing and uses up no number.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="amount"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="amount"/> isn't in the portfolio's currency, or has a fraction of a cent.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The amount is zero or less, or more than <see cref="PortfolioTransaction.MaxAmount"/>.
+    /// </exception>
+    /// <exception cref="StockMarket.Domain.Exceptions.TransactionDateOutOfRangeException">
+    /// <paramref name="date"/> is before <see cref="PortfolioTransaction.EarliestDate"/> or after today in New York.
+    /// </exception>
     public void RecordDeposit(Money amount, DateOnly date, DateTimeOffset recordedAt)
     {
         ArgumentNullException.ThrowIfNull(amount, nameof(amount));
