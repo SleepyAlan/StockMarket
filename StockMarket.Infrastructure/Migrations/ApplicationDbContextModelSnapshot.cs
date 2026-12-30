@@ -217,6 +217,43 @@ namespace StockMarket.Infrastructure.Migrations
                     b.ToTable("Portfolios", (string)null);
                 });
 
+            modelBuilder.Entity("StockMarket.Domain.Entities.PortfolioTransaction", b =>
+                {
+                    b.Property<Guid>("PortfolioTransactionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("PortfolioId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("PortfolioTransactionId");
+
+                    b.HasIndex("PortfolioId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("PortfolioTransactions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PortfolioTransactions_Type", "[Type] IN (N'Deposit')\r\nAND [Amount] > 0");
+                        });
+                });
+
             modelBuilder.Entity("StockMarket.Domain.Entities.StockListing", b =>
                 {
                     b.Property<Guid>("StockListingId")
@@ -427,6 +464,15 @@ namespace StockMarket.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("StockMarket.Domain.Entities.PortfolioTransaction", b =>
+                {
+                    b.HasOne("StockMarket.Domain.Entities.Portfolio", null)
+                        .WithMany("Transactions")
+                        .HasForeignKey("PortfolioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("StockMarket.Domain.Entities.StockListing", b =>
                 {
                     b.HasOne("StockMarket.Domain.Entities.Company", null)
@@ -458,6 +504,11 @@ namespace StockMarket.Infrastructure.Migrations
                         .HasForeignKey("WatchlistId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("StockMarket.Domain.Entities.Portfolio", b =>
+                {
+                    b.Navigation("Transactions");
                 });
 
             modelBuilder.Entity("StockMarket.Domain.Entities.Watchlist", b =>
